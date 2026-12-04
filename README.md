@@ -46,6 +46,10 @@ Then:
 ```powershell
 git submodule update --init script
 
+# Windows resources (ignored by git, copied from resource/)
+Copy-Item resource\gframe\ygopro.rc gframe\
+Copy-Item resource\gframe\ygopro.ico gframe\
+
 # put premake5.exe in the repository root
 .\premake5.exe vs2022 --no-dxsdk --use-simd=avx2
 & 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe' `
