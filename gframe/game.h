@@ -534,10 +534,11 @@ public:
 	irr::gui::IGUIStaticText* stTrainingRuleSummary{};
 	irr::gui::IGUIWindow* wTrainingRules{};
 	irr::gui::IGUIComboBox* cbTrainingRuleBehavior[9]{};
-	irr::gui::IGUIEditBox* ebTrainingRuleTarget[9]{};
+	irr::gui::IGUIComboBox* cbTrainingRuleTarget[9]{};
 	irr::gui::IGUIComboBox* cbTrainingRuleEffect[9]{};
 	irr::gui::IGUIButton* btnTrainingRules{};
 	TrainingHandRule hand_rules[9];
+	std::vector<uint32_t> training_target_codes;
 	irr::gui::IGUICheckBox* chkTrainingHand[9]{};
 	irr::gui::IGUIButton* btnTrainingPreview{};
 	irr::gui::IGUIButton* btnTrainingEditDeck{};

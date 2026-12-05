@@ -15,6 +15,7 @@
 #include <chrono>
 #include <sstream>
 #include <map>
+#include <set>
 #include <cwchar>
 
 void ClickButton(irr::gui::IGUIElement* btn);
@@ -1010,7 +1011,7 @@ bool Game::Initialize() {
 		wTrainingRules->setVisible(false);
 		env->addStaticText(L"Card", irr::core::rect<irr::s32>(20, 30, 270, 50), false, true, wTrainingRules);
 		env->addStaticText(L"Behavior", irr::core::rect<irr::s32>(280, 30, 500, 50), false, true, wTrainingRules);
-		env->addStaticText(L"Target card (name)", irr::core::rect<irr::s32>(510, 30, 760, 50), false, true, wTrainingRules);
+		env->addStaticText(L"Target card (deck)", irr::core::rect<irr::s32>(510, 30, 760, 50), false, true, wTrainingRules);
 		env->addStaticText(L"Effect", irr::core::rect<irr::s32>(770, 30, 830, 50), false, true, wTrainingRules);
 		env->addStaticText(L"Text", irr::core::rect<irr::s32>(840, 30, 920, 50), false, true, wTrainingRules);
 		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
@@ -1027,7 +1028,8 @@ bool Game::Initialize() {
 			cbTrainingRuleBehavior[i]->addItem(L"On monster Summon/SP");
 			cbTrainingRuleBehavior[i]->addItem(L"On card effect");
 			cbTrainingRuleBehavior[i]->setSelected(0);
-			ebTrainingRuleTarget[i] = env->addEditBox(L"", irr::core::rect<irr::s32>(510, y, 760, y + 24), true, wTrainingRules);
+			cbTrainingRuleTarget[i] = env->addComboBox(irr::core::rect<irr::s32>(510, y, 760, y + 24), wTrainingRules);
+			cbTrainingRuleTarget[i]->setMaxSelectionRows(15);
 			cbTrainingRuleEffect[i] = env->addComboBox(irr::core::rect<irr::s32>(770, y, 830, y + 24), wTrainingRules);
 			cbTrainingRuleEffect[i]->addItem(L"#1");
 			cbTrainingRuleEffect[i]->addItem(L"#2");
@@ -1620,14 +1622,43 @@ uint32_t Game::ResolveTrainingTarget(const wchar_t* name) {
 	return partial;
 }
 void Game::OpenTrainingRules() {
-	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
-		cbTrainingRuleBehavior[i]->setSelected(hand_rules[i].behavior);
-		if(hand_rules[i].target) {
-			const wchar_t* name = dataManager.GetName(hand_rules[i].target);
-			ebTrainingRuleTarget[i]->setText(name ? name : L"");
-		} else {
-			ebTrainingRuleTarget[i]->setText(L"");
+	training_target_codes.clear();
+	std::set<uint32_t> seen;
+	auto add_target = [&](uint32_t code) {
+		if(code != 0 && seen.insert(code).second)
+			training_target_codes.push_back(code);
+	};
+	const int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
+	if(player_index >= 0) {
+		const wchar_t* player_name = cbTrainingPlayerDeck->getItem(player_index);
+		if(deckManager.LoadCurrentDeck(player_name, false)) {
+			for(auto* card : deckManager.current_deck.main)
+				add_target(card->code);
+			for(auto* card : deckManager.current_deck.extra)
+				add_target(card->code);
 		}
+	}
+	for(const auto& rule : hand_rules)
+		add_target(rule.target);
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		cbTrainingRuleTarget[i]->clear();
+		for(uint32_t code : training_target_codes) {
+			const wchar_t* name = dataManager.GetName(code);
+			wchar_t item[128]{};
+			myswprintf(item, L"%ls", name && *name ? name : L"Unknown");
+			cbTrainingRuleTarget[i]->addItem(item);
+		}
+		int selected = -1;
+		if(hand_rules[i].target) {
+			for(size_t j = 0; j < training_target_codes.size(); ++j) {
+				if(training_target_codes[j] == hand_rules[i].target) {
+					selected = (int)j;
+					break;
+				}
+			}
+		}
+		cbTrainingRuleTarget[i]->setSelected(selected);
+		cbTrainingRuleBehavior[i]->setSelected(hand_rules[i].behavior);
 		cbTrainingRuleEffect[i]->setSelected(hand_rules[i].effect > 0 ? hand_rules[i].effect - 1 : 0);
 	}
 	wTrainingSetup->setVisible(false);
@@ -1652,9 +1683,12 @@ void Game::OpenTrainingRules() {
 void Game::ApplyTrainingRules() {
 	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
 		const int behavior = cbTrainingRuleBehavior[i]->getSelected();
-		const uint32_t target = ResolveTrainingTarget(ebTrainingRuleTarget[i]->getText());
+		const int target_index = cbTrainingRuleTarget[i]->getSelected();
+		uint32_t target = 0;
+		if(target_index >= 0 && target_index < (int)training_target_codes.size())
+			target = training_target_codes[target_index];
 		if(behavior != 0 && target == 0) {
-			env->addMessageBox(L"Hand rules", L"Target card not found. Enter a card name first.");
+			env->addMessageBox(L"Hand rules", L"Select a target card from the player deck first.");
 			return;
 		}
 		hand_rules[i].behavior = behavior;
@@ -1693,9 +1727,12 @@ void Game::ApplyTrainingRules() {
 void Game::ShowTrainingRuleText(int index) {
 	if(index < 0 || index >= TRAINING_HAND_CHECKBOX_COUNT)
 		return;
-	uint32_t code = ResolveTrainingTarget(ebTrainingRuleTarget[index]->getText());
+	const int target_index = cbTrainingRuleTarget[index]->getSelected();
+	uint32_t code = 0;
+	if(target_index >= 0 && target_index < (int)training_target_codes.size())
+		code = training_target_codes[target_index];
 	if(code == 0) {
-		env->addMessageBox(L"Card effects", L"Enter a valid target card name first.");
+		env->addMessageBox(L"Card effects", L"Select a target card first.");
 		return;
 	}
 	const wchar_t* text = dataManager.GetText(code);
