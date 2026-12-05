@@ -26,25 +26,34 @@ static int training_copy_index(duel* pduel, uint8_t playerid, card* pcard) {
 	}
 	return 0;
 }
-static bool training_target_summoned(duel* pduel, uint32_t target) {
+static bool training_target_summoned(duel* pduel, uint32_t target, uint8_t playerid) {
 	if(!target)
 		return false;
-	if(pduel->game_field->core.summoning_card && pduel->game_field->core.summoning_card->data.code == target)
+	if(pduel->game_field->core.summoning_card
+		&& pduel->game_field->core.summoning_card->data.code == target
+		&& pduel->game_field->core.summoning_card->current.controler != playerid)
 		return true;
 	for(auto* c : pduel->game_field->core.special_summoning) {
-		if(c && c->data.code == target)
+		if(c && c->data.code == target && c->current.controler != playerid)
 			return true;
 	}
 	return false;
 }
-static bool training_target_effect(duel* pduel, uint32_t target) {
+static bool training_target_effect(duel* pduel, uint32_t target, uint8_t playerid, uint8_t effect_index) {
 	if(!target || pduel->game_field->core.current_chain.empty())
 		return false;
 	const auto& ch = pduel->game_field->core.current_chain.back();
 	if(!ch.triggering_effect)
 		return false;
 	card* c = ch.triggering_effect->get_handler();
-	return c && c->data.code == target;
+	if(!c || c->data.code != target || c->current.controler == playerid)
+		return false;
+	if(effect_index > 0 && ch.triggering_effect->description != 0) {
+		const uint32_t expected = target * 16 + (effect_index - 1);
+		if(ch.triggering_effect->description != expected)
+			return false;
+	}
+	return true;
 }
 static const training_rule* training_find_rule(duel* pduel, uint8_t playerid, card* pcard) {
 	if(!pcard)
@@ -59,11 +68,11 @@ static const training_rule* training_find_rule(duel* pduel, uint8_t playerid, ca
 		case TRAINING_BEHAVIOR_LEGAL:
 			return &rule;
 		case TRAINING_BEHAVIOR_SUMMON:
-			if(training_target_summoned(pduel, rule.target))
+			if(training_target_summoned(pduel, rule.target, playerid))
 				return &rule;
 			break;
 		case TRAINING_BEHAVIOR_EFFECT:
-			if(training_target_effect(pduel, rule.target))
+			if(training_target_effect(pduel, rule.target, playerid, rule.effect))
 				return &rule;
 			break;
 		default:

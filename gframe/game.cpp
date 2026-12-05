@@ -996,6 +996,8 @@ bool Game::Initialize() {
 	btnTrainingRules = env->addButton(irr::core::rect<irr::s32>(20, 400, 160, 425), wTrainingSetup, BUTTON_TRAINING_RULES, L"Rules...");
 	env->addStaticText(L"Select up to five hand cards. Rules decide when each copy activates; if the target/effect is not legal, the rule is ignored.",
 		irr::core::rect<irr::s32>(180, 398, tw - 20, th - 70), false, true, wTrainingSetup);
+	stTrainingRuleSummary = env->addStaticText(L"Rules: all selected cards use Legal.",
+		irr::core::rect<irr::s32>(20, 468, tw - 230, 488), false, true, wTrainingSetup);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
 	{
@@ -1661,6 +1663,32 @@ void Game::ApplyTrainingRules() {
 	}
 	wTrainingRules->setVisible(false);
 	wTrainingSetup->setVisible(true);
+	std::wstring summary = L"Rules: ";
+	bool any_rule = false;
+	int shown = 0;
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT && shown < 3; ++i) {
+		if(!chkTrainingHand[i] || !chkTrainingHand[i]->isChecked() || hand_rules[i].behavior == 0)
+			continue;
+		const wchar_t* card_name = dataManager.GetName(kTrainingHandCards[i]);
+		const wchar_t* target_name = dataManager.GetName(hand_rules[i].target);
+		if(any_rule)
+			summary += L" | ";
+		summary += card_name ? card_name : L"?";
+		summary += hand_rules[i].behavior == 1 ? L" -> summon" : L" -> effect";
+		if(target_name) {
+			summary += L" -> ";
+			summary += target_name;
+		}
+		if(hand_rules[i].behavior == 2 && hand_rules[i].effect > 0) {
+			summary += L" #";
+			summary += std::to_wstring(hand_rules[i].effect);
+		}
+		any_rule = true;
+		++shown;
+	}
+	if(!any_rule)
+		summary += L"all selected cards use Legal";
+	stTrainingRuleSummary->setText(summary.c_str());
 }
 void Game::ShowTrainingRuleText(int index) {
 	if(index < 0 || index >= TRAINING_HAND_CHECKBOX_COUNT)

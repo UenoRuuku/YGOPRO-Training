@@ -531,6 +531,7 @@ public:
 	irr::gui::IGUIEditBox* ebTrainingHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
 	irr::gui::IGUICheckBox* chkTrainingFillHand{};
+	irr::gui::IGUIStaticText* stTrainingRuleSummary{};
 	irr::gui::IGUIWindow* wTrainingRules{};
 	irr::gui::IGUIComboBox* cbTrainingRuleBehavior[9]{};
 	irr::gui::IGUIEditBox* ebTrainingRuleTarget[9]{};
