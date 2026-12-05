@@ -7,6 +7,8 @@
 #include <IEventReceiver.h>
 #include <vector2d.h>
 
+namespace irr { namespace gui { class IGUIButton; } }
+
 namespace ygo {
 
 struct CardDataC;
@@ -79,6 +81,7 @@ public:
 	irr::s32 prev_operation{};
 	int prev_sel{ -1 };
 	bool is_modified{};
+	irr::gui::IGUIButton* training_save_button{};
 	bool readonly{};
 	bool showing_pack{};
 	std::mt19937 rnd;

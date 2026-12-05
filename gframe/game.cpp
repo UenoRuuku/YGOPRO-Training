@@ -953,9 +953,13 @@ bool Game::Initialize() {
 		myswprintf(deckdesc, L"%ls x40 (auto)", be_name && *be_name ? be_name : L"Blue-Eyes White Dragon");
 		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 100, tw - 20, 120), false, true, wTrainingSetup);
 	}
-	env->addStaticText(L"Opponent hand (IDs)", irr::core::rect<irr::s32>(20, 135, 150, 155), false, true, wTrainingSetup);
-	ebTrainingOpponentHand = env->addEditBox(L"89631139, 89631139, 89631139, 89631139, 89631139",
-		irr::core::rect<irr::s32>(160, 130, tw - 20, 155), true, wTrainingSetup);
+	env->addStaticText(L"Opponent hand", irr::core::rect<irr::s32>(20, 135, 150, 155), false, true, wTrainingSetup);
+	{
+		wchar_t handdesc[256]{};
+		const wchar_t* be_name = dataManager.GetName(89631139);
+		myswprintf(handdesc, L"5 x %ls (auto; behavior later)", be_name && *be_name ? be_name : L"Blue-Eyes White Dragon");
+		env->addStaticText(handdesc, irr::core::rect<irr::s32>(160, 135, tw - 20, 155), false, true, wTrainingSetup);
+	}
 	env->addStaticText(L"Opponent", irr::core::rect<irr::s32>(20, 170, 150, 190), false, true, wTrainingSetup);
 	cbTrainingPolicy = env->addComboBox(irr::core::rect<irr::s32>(160, 165, tw - 20, 190), wTrainingSetup);
 	cbTrainingPolicy->addItem(L"Dummy (passive)");
@@ -966,7 +970,7 @@ bool Game::Initialize() {
 	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 200, 390, 225), true, wTrainingSetup);
 	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 240, 340, 262), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
 	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 235, 460, 260), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
-	env->addStaticText(L"Edit the player deck, choose its order, and configure the opponent opening hand. Rules come next.",
+	env->addStaticText(L"Edit the player deck and choose its order. The opponent hand comes from behavior rules later.",
 		irr::core::rect<irr::s32>(20, 280, tw - 20, th - 80), false, true, wTrainingSetup);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
@@ -1504,28 +1508,8 @@ void Game::ApplyTrainingDeckOrder(Deck& deck) {
 		break;
 	}
 }
-bool Game::ParseOpponentHand(std::vector<uint32_t>& codes, int count) {
-	codes.clear();
-	if(count < 0)
-		count = 0;
-	std::wstring text = ebTrainingOpponentHand ? ebTrainingOpponentHand->getText() : L"";
-	for(auto& ch : text) {
-		if(ch == L',' || ch == L';' || ch == 0xFF0C || ch == 0x3001)
-			ch = L' ';
-	}
-	std::wistringstream iss(text);
-	uint32_t code = 0;
-	while((int)codes.size() < count && (iss >> code)) {
-		if(dataManager.GetCodePointer(code) == dataManager.GetDataTable().end()) {
-			wchar_t message[128]{};
-			myswprintf(message, L"Unknown card ID: %u", code);
-			env->addMessageBox(L"Opponent hand", message);
-			return false;
-		}
-		codes.push_back(code);
-	}
-	while((int)codes.size() < count)
-		codes.push_back(89631139);
+bool Game::BuildOpponentHand(std::vector<uint32_t>& codes, int count) {
+	codes.assign(count > 0 ? count : 0, 89631139);
 	return true;
 }
 void Game::EditTrainingDeck() {
@@ -1537,8 +1521,9 @@ void Game::EditTrainingDeck() {
 	myswprintf(path, L"./deck/%ls.ydk", player_name);
 	open_file = true;
 	BufferIO::CopyWideString(path, open_file_name);
+	BufferIO::CopyWideString(path, training_deck_path);
 	deck_edit_return_training = true;
-	HideElement(wTrainingSetup);
+	wTrainingSetup->setVisible(false);
 	ClickButton(btnDeckEdit);
 }
 bool Game::StartTrainingFromSetup() {
@@ -1566,7 +1551,7 @@ bool Game::StartTrainingFromSetup() {
 	config.fixed_hand = chkTrainingFixedHand && chkTrainingFixedHand->isChecked();
 	config.draw_count = 1;
 	std::vector<uint32_t> opponent_hand;
-	if(!ParseOpponentHand(opponent_hand, config.start_hand))
+	if(!BuildOpponentHand(opponent_hand, config.start_hand))
 		return false;
 	config.opponent_main = opponent_hand;
 	while(config.opponent_main.size() < 40)
@@ -1593,7 +1578,7 @@ void Game::PreviewTrainingHands() {
 	if(hand > 20)
 		hand = 20;
 	std::vector<uint32_t> opponent_hand;
-	if(!ParseOpponentHand(opponent_hand, (int)hand))
+	if(!BuildOpponentHand(opponent_hand, (int)hand))
 		return;
 	std::wstring text;
 	if(!chkTrainingFixedHand || !chkTrainingFixedHand->isChecked())

@@ -96,6 +96,19 @@ void DeckBuilder::Initialize() {
 	prev_deck = mainGame->cbDBDecks->getSelected();
 	prev_category = mainGame->cbDBCategory->getSelected();
 	RefreshReadonly(prev_category);
+	const bool training_edit = mainGame->deck_edit_return_training;
+	if(training_edit) {
+		readonly = false;
+		mainGame->wDeckEdit->setVisible(false);
+		if(!training_save_button)
+			training_save_button = mainGame->env->addButton(mainGame->Resize(440, 5, 540, 30), 0, BUTTON_SAVE_DECK, dataManager.GetSysString(1302));
+		training_save_button->setVisible(true);
+		training_save_button->setEnabled(true);
+	} else {
+		mainGame->wDeckEdit->setVisible(true);
+		if(training_save_button)
+			training_save_button->setVisible(false);
+	}
 	RefreshPackListScroll();
 	prev_operation = 0;
 	prev_sel = -1;
@@ -106,6 +119,8 @@ void DeckBuilder::Terminate() {
 	mainGame->is_building = false;
 	mainGame->ClearCardInfo();
 	mainGame->wDeckEdit->setVisible(false);
+	if(training_save_button)
+		training_save_button->setVisible(false);
 	mainGame->wCategories->setVisible(false);
 	mainGame->wFilter->setVisible(false);
 	mainGame->wSort->setVisible(false);
@@ -120,8 +135,8 @@ void DeckBuilder::Terminate() {
 	mainGame->ResizeChatInputWindow();
 	if(mainGame->deck_edit_return_training) {
 		mainGame->deck_edit_return_training = false;
-		mainGame->HideElement(mainGame->wMainMenu);
-		mainGame->ShowElement(mainGame->wTrainingSetup);
+		mainGame->wMainMenu->setVisible(false);
+		mainGame->wTrainingSetup->setVisible(true);
 	} else {
 		mainGame->PopupElement(mainGame->wMainMenu);
 	}
@@ -195,6 +210,14 @@ bool DeckBuilder::OnEvent(const irr::SEvent& event) {
 				break;
 			}
 			case BUTTON_SAVE_DECK: {
+				if(mainGame->deck_edit_return_training) {
+					if(DeckManager::SaveDeck(deckManager.current_deck, mainGame->training_deck_path)) {
+						mainGame->stACMessage->setText(dataManager.GetSysString(1335));
+						mainGame->PopupElement(mainGame->wACMessage, 20);
+						is_modified = false;
+					}
+					break;
+				}
 				int sel = mainGame->cbDBDecks->getSelected();
 				if(sel == -1)
 					break;

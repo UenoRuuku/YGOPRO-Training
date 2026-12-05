@@ -191,7 +191,7 @@ public:
 	bool StartTrainingFromSetup();
 	void PreviewTrainingHands();
 	void EditTrainingDeck();
-	bool ParseOpponentHand(std::vector<uint32_t>& codes, int count);
+	bool BuildOpponentHand(std::vector<uint32_t>& codes, int count);
 	void ApplyTrainingDeckOrder(Deck& deck);
 	void Draw2DImageQuad(irr::video::IVideoDriver* driver, irr::video::ITexture* texture, const irr::core::recti& sourceRect,
 						 const irr::core::vector2di corner[4], bool useAlphaChannel = true, irr::video::SColor color = 0xffffffff);
@@ -340,6 +340,7 @@ public:
 
 	bool is_building{};
 	bool deck_edit_return_training{};
+	wchar_t training_deck_path[256]{};
 	bool is_siding{};
 	bool exit_on_return{ false };
 	bool open_file{ false };
@@ -517,7 +518,6 @@ public:
 	irr::gui::IGUIComboBox* cbTrainingDeckOrder{};
 	irr::gui::IGUIEditBox* ebTrainingLP{};
 	irr::gui::IGUIEditBox* ebTrainingHand{};
-	irr::gui::IGUIEditBox* ebTrainingOpponentHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
 	irr::gui::IGUIButton* btnTrainingPreview{};
 	irr::gui::IGUIButton* btnTrainingEditDeck{};
@@ -837,11 +837,11 @@ extern Game* mainGame;
 #define BUTTON_M2					261
 #define BUTTON_EP					262
 #define BUTTON_LEAVE_GAME			263
-#define BUTTON_TRAINING_START		380
-#define BUTTON_TRAINING_CANCEL		381
-#define BUTTON_TRAINING_MODE		382
-#define BUTTON_TRAINING_PREVIEW		383
-#define BUTTON_TRAINING_EDIT_DECK	384
+#define BUTTON_TRAINING_START		390
+#define BUTTON_TRAINING_CANCEL		391
+#define BUTTON_TRAINING_MODE		392
+#define BUTTON_TRAINING_PREVIEW		393
+#define BUTTON_TRAINING_EDIT_DECK	394
 #define BUTTON_CHAIN_IGNORE			264
 #define BUTTON_CHAIN_ALWAYS			265
 #define BUTTON_CHAIN_WHENAVAIL		266
