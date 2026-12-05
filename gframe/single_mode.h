@@ -14,6 +14,7 @@ struct TrainingConfig {
 	std::vector<uint32_t> opponent_extra;
 	int start_lp = 8000;
 	int start_hand = 5;
+	int opponent_start_hand = 5;
 	int draw_count = 1;
 	bool fixed_hand = false;
 	uint32_t policy = 0;

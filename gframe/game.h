@@ -520,6 +520,7 @@ public:
 	irr::gui::IGUIEditBox* ebTrainingLP{};
 	irr::gui::IGUIEditBox* ebTrainingHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
+	irr::gui::IGUICheckBox* chkTrainingFillHand{};
 	irr::gui::IGUICheckBox* chkTrainingHand[7]{};
 	irr::gui::IGUIButton* btnTrainingPreview{};
 	irr::gui::IGUIButton* btnTrainingEditDeck{};

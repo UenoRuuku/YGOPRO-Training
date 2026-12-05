@@ -978,8 +978,8 @@ bool Game::Initialize() {
 				wTrainingSetup, TRAINING_HAND_CHECKBOX_BASE + i, label);
 		}
 	}
-	env->addStaticText(L"Behavior: auto activate when legal. Other actions stay passive.",
-		irr::core::rect<irr::s32>(20, 268, tw - 20, 288), false, true, wTrainingSetup);
+	env->addStaticText(L"Behavior: auto activate when legal.", irr::core::rect<irr::s32>(20, 268, 460, 288), false, true, wTrainingSetup);
+	chkTrainingFillHand = env->addCheckBox(true, irr::core::rect<irr::s32>(480, 266, 800, 288), wTrainingSetup, -1, L"Fill opponent hand to 5");
 	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 300, 60, 320), false, true, wTrainingSetup);
 	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 295, 190, 320), true, wTrainingSetup);
 	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 300, 280, 320), false, true, wTrainingSetup);
@@ -1534,8 +1534,10 @@ bool Game::BuildOpponentHand(std::vector<uint32_t>& codes, int count) {
 		env->addMessageBox(L"Opponent hand", L"The selected hand cards exceed the configured hand size.");
 		return false;
 	}
-	while((int)codes.size() < count)
-		codes.push_back(89631139);
+	if(!chkTrainingFillHand || chkTrainingFillHand->isChecked()) {
+		while((int)codes.size() < count)
+			codes.push_back(89631139);
+	}
 	return true;
 }
 void Game::OnTrainingHandToggled(int index) {
@@ -1592,6 +1594,8 @@ bool Game::StartTrainingFromSetup() {
 	std::vector<uint32_t> opponent_hand;
 	if(!BuildOpponentHand(opponent_hand, config.start_hand))
 		return false;
+	config.opponent_start_hand = (chkTrainingFillHand && chkTrainingFillHand->isChecked())
+		? config.start_hand : (int)opponent_hand.size();
 	config.opponent_main = opponent_hand;
 	while(config.opponent_main.size() < 40)
 		config.opponent_main.push_back(89631139);

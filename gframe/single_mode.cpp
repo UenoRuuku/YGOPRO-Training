@@ -32,6 +32,7 @@ void SingleMode::TrainingThread() {
 	const TrainingConfig config = training_config;
 	const int start_lp = config.start_lp > 0 ? config.start_lp : 8000;
 	const int start_hand = config.start_hand >= 0 ? config.start_hand : 5;
+	const int opponent_start_hand = config.opponent_start_hand >= 0 ? config.opponent_start_hand : start_hand;
 	const int draw_count = config.draw_count > 0 ? config.draw_count : 1;
 
 	std::random_device rd;
@@ -60,7 +61,7 @@ void SingleMode::TrainingThread() {
 	set_message_handler(SingleMode::MessageHandler);
 	pduel = create_duel_v2(seed_sequence);
 	set_player_info(pduel, 0, start_lp, start_hand, draw_count);
-	set_player_info(pduel, 1, start_lp, start_hand, draw_count);
+	set_player_info(pduel, 1, start_lp, opponent_start_hand, draw_count);
 
 	auto load_deck = [&](std::vector<uint32_t>& codes, uint8_t owner, uint8_t location) {
 		for (auto it = codes.rbegin(); it != codes.rend(); ++it)
