@@ -255,7 +255,10 @@ int32_t field::select_idle_command(uint16_t step, uint8_t playerid) {
 int32_t field::select_effect_yes_no(uint16_t step, uint8_t playerid, uint32_t description, card* pcard) {
 	if(step == 0) {
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
-			returns.ivalue[0] = (core.duel_options & DUEL_TRAINING_PASSIVE) ? 0 : 1;
+			if(core.duel_options & DUEL_TRAINING_AUTO_ACTIVATE)
+				returns.ivalue[0] = 1;
+			else
+				returns.ivalue[0] = (core.duel_options & DUEL_TRAINING_PASSIVE) ? 0 : 1;
 			return TRUE;
 		}
 		pduel->write_buffer8(MSG_SELECT_EFFECTYN);
@@ -276,7 +279,10 @@ int32_t field::select_effect_yes_no(uint16_t step, uint8_t playerid, uint32_t de
 int32_t field::select_yes_no(uint16_t step, uint8_t playerid, uint32_t description) {
 	if(step == 0) {
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
-			returns.ivalue[0] = (core.duel_options & DUEL_TRAINING_PASSIVE) ? 0 : 1;
+			if(core.duel_options & DUEL_TRAINING_AUTO_ACTIVATE)
+				returns.ivalue[0] = 1;
+			else
+				returns.ivalue[0] = (core.duel_options & DUEL_TRAINING_PASSIVE) ? 0 : 1;
 			return TRUE;
 		}
 		pduel->write_buffer8(MSG_SELECT_YESNO);
@@ -414,6 +420,10 @@ int32_t field::select_chain(uint16_t step, uint8_t playerid, uint8_t spe_count) 
 	if(step == 0) {
 		returns.ivalue[0] = -1;
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
+			if(core.duel_options & DUEL_TRAINING_AUTO_ACTIVATE) {
+				returns.ivalue[0] = core.select_chains.empty() ? -1 : 0;
+				return TRUE;
+			}
 			if(core.duel_options & DUEL_TRAINING_PASSIVE) {
 				bool forced = false;
 				for(const auto& ch : core.select_chains)

@@ -192,6 +192,7 @@ public:
 	void PreviewTrainingHands();
 	void EditTrainingDeck();
 	bool BuildOpponentHand(std::vector<uint32_t>& codes, int count);
+	void OnTrainingHandToggled(int index);
 	void ApplyTrainingDeckOrder(Deck& deck);
 	void Draw2DImageQuad(irr::video::IVideoDriver* driver, irr::video::ITexture* texture, const irr::core::recti& sourceRect,
 						 const irr::core::vector2di corner[4], bool useAlphaChannel = true, irr::video::SColor color = 0xffffffff);
@@ -519,6 +520,7 @@ public:
 	irr::gui::IGUIEditBox* ebTrainingLP{};
 	irr::gui::IGUIEditBox* ebTrainingHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
+	irr::gui::IGUICheckBox* chkTrainingHand[7]{};
 	irr::gui::IGUIButton* btnTrainingPreview{};
 	irr::gui::IGUIButton* btnTrainingEditDeck{};
 	irr::gui::IGUIButton* btnTrainingStart{};
@@ -842,6 +844,8 @@ extern Game* mainGame;
 #define BUTTON_TRAINING_MODE		392
 #define BUTTON_TRAINING_PREVIEW		393
 #define BUTTON_TRAINING_EDIT_DECK	394
+#define TRAINING_HAND_CHECKBOX_BASE	395
+#define TRAINING_HAND_CHECKBOX_COUNT	7
 #define BUTTON_CHAIN_IGNORE			264
 #define BUTTON_CHAIN_ALWAYS			265
 #define BUTTON_CHAIN_WHENAVAIL		266

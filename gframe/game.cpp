@@ -51,6 +51,16 @@ extern char **environ;
 
 namespace ygo {
 
+constexpr uint32_t kTrainingHandCards[TRAINING_HAND_CHECKBOX_COUNT] = {
+	84192580, // 欢聚友伴·抖抖海月水母
+	42141493, // 欢聚友伴·茸茸长尾山雀
+	23434538, // 增殖的G
+	10045474, // 无限泡影
+	14558127, // 灰流丽
+	59438930, // 幽鬼兔
+	27204311, // 原始生命态 尼比鲁
+};
+
 Game* mainGame;
 
 void DuelInfo::Clear() {
@@ -924,10 +934,10 @@ bool Game::Initialize() {
 	//training setup window
 	const auto screen_size = device->getVideoDriver()->getScreenSize();
 	int tw = std::min(900, (int)screen_size.Width - 80);
-	int th = std::min(460, (int)screen_size.Height - 80);
+	int th = std::min(500, (int)screen_size.Height - 80);
 	if(tw < 700)
 		tw = (int)screen_size.Width - 40;
-	if(th < 420)
+	if(th < 460)
 		th = (int)screen_size.Height - 40;
 	const int tx = ((int)screen_size.Width - tw) / 2;
 	const int ty = ((int)screen_size.Height - th) / 2;
@@ -953,25 +963,31 @@ bool Game::Initialize() {
 		myswprintf(deckdesc, L"%ls x40 (auto)", be_name && *be_name ? be_name : L"Blue-Eyes White Dragon");
 		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 100, tw - 20, 120), false, true, wTrainingSetup);
 	}
-	env->addStaticText(L"Opponent hand", irr::core::rect<irr::s32>(20, 135, 150, 155), false, true, wTrainingSetup);
+	env->addStaticText(L"Opponent hand (max 5)", irr::core::rect<irr::s32>(20, 135, 300, 155), false, true, wTrainingSetup);
 	{
-		wchar_t handdesc[256]{};
-		const wchar_t* be_name = dataManager.GetName(89631139);
-		myswprintf(handdesc, L"5 x %ls (auto; behavior later)", be_name && *be_name ? be_name : L"Blue-Eyes White Dragon");
-		env->addStaticText(handdesc, irr::core::rect<irr::s32>(160, 135, tw - 20, 155), false, true, wTrainingSetup);
+		const int colw = (tw - 60) / 2;
+		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+			const int col = i % 2;
+			const int row = i / 2;
+			const int x = 20 + col * (colw + 20);
+			const int y = 160 + row * 26;
+			wchar_t label[128]{};
+			const wchar_t* card_name = dataManager.GetName(kTrainingHandCards[i]);
+			myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"Unknown");
+			chkTrainingHand[i] = env->addCheckBox(false, irr::core::rect<irr::s32>(x, y, x + colw, y + 22),
+				wTrainingSetup, TRAINING_HAND_CHECKBOX_BASE + i, label);
+		}
 	}
-	env->addStaticText(L"Opponent", irr::core::rect<irr::s32>(20, 170, 150, 190), false, true, wTrainingSetup);
-	cbTrainingPolicy = env->addComboBox(irr::core::rect<irr::s32>(160, 165, tw - 20, 190), wTrainingSetup);
-	cbTrainingPolicy->addItem(L"Dummy (passive)");
-	cbTrainingPolicy->setSelected(0);
-	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 205, 60, 225), false, true, wTrainingSetup);
-	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 200, 190, 225), true, wTrainingSetup);
-	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 205, 280, 225), false, true, wTrainingSetup);
-	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 200, 390, 225), true, wTrainingSetup);
-	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 240, 340, 262), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
-	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 235, 460, 260), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
-	env->addStaticText(L"Edit the player deck and choose its order. The opponent hand comes from behavior rules later.",
-		irr::core::rect<irr::s32>(20, 280, tw - 20, th - 80), false, true, wTrainingSetup);
+	env->addStaticText(L"Behavior: auto activate when legal. Other actions stay passive.",
+		irr::core::rect<irr::s32>(20, 268, tw - 20, 288), false, true, wTrainingSetup);
+	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 300, 60, 320), false, true, wTrainingSetup);
+	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 295, 190, 320), true, wTrainingSetup);
+	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 300, 280, 320), false, true, wTrainingSetup);
+	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 295, 390, 320), true, wTrainingSetup);
+	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 335, 340, 357), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
+	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 330, 460, 355), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
+	env->addStaticText(L"Select up to five hand cards. They will be stacked into the opponent opening hand and activated automatically; the rest of the hand is Blue-Eyes.",
+		irr::core::rect<irr::s32>(20, 375, tw - 20, th - 70), false, true, wTrainingSetup);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
 	RefreshTrainingDecks();
@@ -1509,8 +1525,31 @@ void Game::ApplyTrainingDeckOrder(Deck& deck) {
 	}
 }
 bool Game::BuildOpponentHand(std::vector<uint32_t>& codes, int count) {
-	codes.assign(count > 0 ? count : 0, 89631139);
+	codes.clear();
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		if(chkTrainingHand[i] && chkTrainingHand[i]->isChecked())
+			codes.push_back(kTrainingHandCards[i]);
+	}
+	if((int)codes.size() > count) {
+		env->addMessageBox(L"Opponent hand", L"The selected hand cards exceed the configured hand size.");
+		return false;
+	}
+	while((int)codes.size() < count)
+		codes.push_back(89631139);
 	return true;
+}
+void Game::OnTrainingHandToggled(int index) {
+	if(index < 0 || index >= TRAINING_HAND_CHECKBOX_COUNT)
+		return;
+	int selected = 0;
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		if(chkTrainingHand[i] && chkTrainingHand[i]->isChecked())
+			++selected;
+	}
+	if(selected > 5) {
+		chkTrainingHand[index]->setChecked(false);
+		env->addMessageBox(L"Opponent hand", L"Select at most five cards.");
+	}
 }
 void Game::EditTrainingDeck() {
 	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
@@ -1558,6 +1597,12 @@ bool Game::StartTrainingFromSetup() {
 		config.opponent_main.push_back(89631139);
 	config.opponent_extra.clear();
 	config.policy = DUEL_TRAINING_PASSIVE;
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		if(chkTrainingHand[i] && chkTrainingHand[i]->isChecked()) {
+			config.policy |= DUEL_TRAINING_AUTO_ACTIVATE;
+			break;
+		}
+	}
 	SingleMode::StartTraining(config);
 	return true;
 }

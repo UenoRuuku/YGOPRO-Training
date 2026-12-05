@@ -425,6 +425,7 @@ inline bool check_playerid(int32_t playerid) {
 #define DUEL_RETURN_DECK_TOP	0x80
 #define DUEL_REVEAL_DECK_SEQ	0x100
 #define DUEL_TRAINING_PASSIVE	0x200
+#define DUEL_TRAINING_AUTO_ACTIVATE	0x400
 
 //Activity
 #define ACTIVITY_SUMMON			1

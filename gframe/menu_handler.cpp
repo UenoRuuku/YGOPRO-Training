@@ -32,6 +32,11 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 			mainGame->wReplaySave->getParent()->bringToFront(mainGame->wReplaySave);
 			break;
 		}
+		if(event.GUIEvent.EventType == irr::gui::EGET_CHECKBOX_CHANGED) {
+			if(id >= TRAINING_HAND_CHECKBOX_BASE && id < TRAINING_HAND_CHECKBOX_BASE + TRAINING_HAND_CHECKBOX_COUNT)
+				mainGame->OnTrainingHandToggled(id - TRAINING_HAND_CHECKBOX_BASE);
+			break;
+		}
 		switch(event.GUIEvent.EventType) {
 		case irr::gui::EGET_BUTTON_CLICKED: {
 			if(id < 110)
@@ -374,6 +379,13 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				mainGame->EditTrainingDeck();
 				break;
 			}
+			case TRAINING_HAND_CHECKBOX_BASE + 0: mainGame->OnTrainingHandToggled(0); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 1: mainGame->OnTrainingHandToggled(1); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 2: mainGame->OnTrainingHandToggled(2); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 3: mainGame->OnTrainingHandToggled(3); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 4: mainGame->OnTrainingHandToggled(4); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 5: mainGame->OnTrainingHandToggled(5); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 6: mainGame->OnTrainingHandToggled(6); break;
 			case BUTTON_TRAINING_CANCEL: {
 				mainGame->HideElement(mainGame->wTrainingSetup);
 				mainGame->ShowElement(mainGame->wMainMenu);
