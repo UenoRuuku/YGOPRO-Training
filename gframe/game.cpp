@@ -13,6 +13,10 @@
 #include <algorithm>
 #include <thread>
 #include <chrono>
+#include <sstream>
+
+void ClickButton(irr::gui::IGUIElement* btn);
+
 #ifdef _WIN32
 #include <windows.h>
 #include <timeapi.h>
@@ -920,10 +924,10 @@ bool Game::Initialize() {
 	//training setup window
 	const auto screen_size = device->getVideoDriver()->getScreenSize();
 	int tw = std::min(900, (int)screen_size.Width - 80);
-	int th = std::min(320, (int)screen_size.Height - 80);
+	int th = std::min(460, (int)screen_size.Height - 80);
 	if(tw < 700)
 		tw = (int)screen_size.Width - 40;
-	if(th < 300)
+	if(th < 420)
 		th = (int)screen_size.Height - 40;
 	const int tx = ((int)screen_size.Width - tw) / 2;
 	const int ty = ((int)screen_size.Height - th) / 2;
@@ -931,23 +935,39 @@ bool Game::Initialize() {
 	wTrainingSetup->getCloseButton()->setVisible(false);
 	wTrainingSetup->setVisible(false);
 	env->addStaticText(L"Your deck", irr::core::rect<irr::s32>(20, 30, 150, 50), false, true, wTrainingSetup);
-	cbTrainingPlayerDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 25, tw - 20, 50), wTrainingSetup);
+	cbTrainingPlayerDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 25, tw - 160, 50), wTrainingSetup);
 	cbTrainingPlayerDeck->setMaxSelectionRows(10);
-	env->addStaticText(L"Opponent deck", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup);
-	cbTrainingOpponentDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 60, tw - 20, 85), wTrainingSetup);
-	cbTrainingOpponentDeck->setMaxSelectionRows(10);
-	env->addStaticText(L"Opponent", irr::core::rect<irr::s32>(20, 100, 150, 120), false, true, wTrainingSetup);
-	cbTrainingPolicy = env->addComboBox(irr::core::rect<irr::s32>(160, 95, tw - 20, 120), wTrainingSetup);
+	btnTrainingEditDeck = env->addButton(irr::core::rect<irr::s32>(tw - 150, 25, tw - 20, 50), wTrainingSetup, BUTTON_TRAINING_EDIT_DECK, L"Edit");
+	env->addStaticText(L"Deck order", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup);
+	cbTrainingDeckOrder = env->addComboBox(irr::core::rect<irr::s32>(160, 60, 420, 85), wTrainingSetup);
+	cbTrainingDeckOrder->addItem(L"As saved");
+	cbTrainingDeckOrder->addItem(L"Name");
+	cbTrainingDeckOrder->addItem(L"Level");
+	cbTrainingDeckOrder->addItem(L"ATK");
+	cbTrainingDeckOrder->addItem(L"Code");
+	cbTrainingDeckOrder->setSelected(0);
+	env->addStaticText(L"Opponent deck", irr::core::rect<irr::s32>(20, 100, 150, 120), false, true, wTrainingSetup);
+	{
+		wchar_t deckdesc[256]{};
+		const wchar_t* be_name = dataManager.GetName(89631139);
+		myswprintf(deckdesc, L"%ls x40 (auto)", be_name && *be_name ? be_name : L"Blue-Eyes White Dragon");
+		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 100, tw - 20, 120), false, true, wTrainingSetup);
+	}
+	env->addStaticText(L"Opponent hand (IDs)", irr::core::rect<irr::s32>(20, 135, 150, 155), false, true, wTrainingSetup);
+	ebTrainingOpponentHand = env->addEditBox(L"89631139, 89631139, 89631139, 89631139, 89631139",
+		irr::core::rect<irr::s32>(160, 130, tw - 20, 155), true, wTrainingSetup);
+	env->addStaticText(L"Opponent", irr::core::rect<irr::s32>(20, 170, 150, 190), false, true, wTrainingSetup);
+	cbTrainingPolicy = env->addComboBox(irr::core::rect<irr::s32>(160, 165, tw - 20, 190), wTrainingSetup);
 	cbTrainingPolicy->addItem(L"Dummy (passive)");
 	cbTrainingPolicy->setSelected(0);
-	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 135, 60, 155), false, true, wTrainingSetup);
-	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 130, 190, 155), true, wTrainingSetup);
-	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 135, 280, 155), false, true, wTrainingSetup);
-	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 130, 390, 155), true, wTrainingSetup);
-	chkTrainingFixedHand = env->addCheckBox(false, irr::core::rect<irr::s32>(20, 175, 340, 197), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
-	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 170, 460, 195), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
-	env->addStaticText(L"Play a normal duel against a local policy. Undo and stats will be added next.",
-		irr::core::rect<irr::s32>(20, 215, tw - 20, th - 80), false, true, wTrainingSetup);
+	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 205, 60, 225), false, true, wTrainingSetup);
+	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 200, 190, 225), true, wTrainingSetup);
+	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 205, 280, 225), false, true, wTrainingSetup);
+	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 200, 390, 225), true, wTrainingSetup);
+	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 240, 340, 262), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
+	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 235, 460, 260), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
+	env->addStaticText(L"Edit the player deck, choose its order, and configure the opponent opening hand. Rules come next.",
+		irr::core::rect<irr::s32>(20, 280, tw - 20, th - 80), false, true, wTrainingSetup);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
 	RefreshTrainingDecks();
@@ -1422,10 +1442,9 @@ void Game::RefreshSingleplay() {
 	});
 }
 void Game::RefreshTrainingDecks() {
-	if(!cbTrainingPlayerDeck || !cbTrainingOpponentDeck)
+	if(!cbTrainingPlayerDeck)
 		return;
 	cbTrainingPlayerDeck->clear();
-	cbTrainingOpponentDeck->clear();
 	FileSystem::TraversalDir(L"./deck", [this](const wchar_t* name, bool isdir) {
 		if(isdir || !IsExtension(name, L".ydk"))
 			return;
@@ -1435,12 +1454,9 @@ void Game::RefreshTrainingDecks() {
 			return;
 		BufferIO::CopyWideString(name, base, len - 4);
 		cbTrainingPlayerDeck->addItem(base);
-		cbTrainingOpponentDeck->addItem(base);
 	});
 	if(cbTrainingPlayerDeck->getItemCount() > 0)
 		cbTrainingPlayerDeck->setSelected(0);
-	if(cbTrainingOpponentDeck->getItemCount() > 0)
-		cbTrainingOpponentDeck->setSelected(0);
 }
 void Game::ShowTrainingSetup() {
 	wMainMenu->setVisible(false);
@@ -1449,89 +1465,174 @@ void Game::ShowTrainingSetup() {
 	if(wSinglePlay)
 		wSinglePlay->setVisible(false);
 	wTrainingSetup->setVisible(true);
+	{
+		int screen_w = (int)device->getVideoDriver()->getScreenSize().Width;
+		int screen_h = (int)device->getVideoDriver()->getScreenSize().Height;
+#ifdef _WIN32
+		RECT client_rect{};
+		if(hWnd && GetClientRect(hWnd, &client_rect)) {
+			screen_w = client_rect.right;
+			screen_h = client_rect.bottom;
+		}
+#endif
+		const auto r = wTrainingSetup->getRelativePosition();
+		const int w = r.getWidth();
+		const int h = r.getHeight();
+		const int x = std::max(0, (screen_w - w) / 2);
+		const int y = std::max(0, (screen_h - h) / 2);
+		wTrainingSetup->setRelativePosition(irr::core::rect<irr::s32>(x, y, x + w, y + h));
+	}
 	RefreshTrainingDecks();
 	device->setEventReceiver(&menuHandler);
 }
+void Game::ApplyTrainingDeckOrder(Deck& deck) {
+	int order = cbTrainingDeckOrder ? cbTrainingDeckOrder->getSelected() : 0;
+	switch(order) {
+	case 1:
+		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_name);
+		break;
+	case 2:
+		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_lv);
+		break;
+	case 3:
+		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_atk);
+		break;
+	case 4:
+		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_id);
+		break;
+	default:
+		break;
+	}
+}
+bool Game::ParseOpponentHand(std::vector<uint32_t>& codes, int count) {
+	codes.clear();
+	if(count < 0)
+		count = 0;
+	std::wstring text = ebTrainingOpponentHand ? ebTrainingOpponentHand->getText() : L"";
+	for(auto& ch : text) {
+		if(ch == L',' || ch == L';' || ch == 0xFF0C || ch == 0x3001)
+			ch = L' ';
+	}
+	std::wistringstream iss(text);
+	uint32_t code = 0;
+	while((int)codes.size() < count && (iss >> code)) {
+		if(dataManager.GetCodePointer(code) == dataManager.GetDataTable().end()) {
+			wchar_t message[128]{};
+			myswprintf(message, L"Unknown card ID: %u", code);
+			env->addMessageBox(L"Opponent hand", message);
+			return false;
+		}
+		codes.push_back(code);
+	}
+	while((int)codes.size() < count)
+		codes.push_back(89631139);
+	return true;
+}
+void Game::EditTrainingDeck() {
+	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
+	if(player_index < 0)
+		return;
+	const wchar_t* player_name = cbTrainingPlayerDeck->getItem(player_index);
+	wchar_t path[256]{};
+	myswprintf(path, L"./deck/%ls.ydk", player_name);
+	open_file = true;
+	BufferIO::CopyWideString(path, open_file_name);
+	deck_edit_return_training = true;
+	HideElement(wTrainingSetup);
+	ClickButton(btnDeckEdit);
+}
 bool Game::StartTrainingFromSetup() {
 	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
-	int opponent_index = cbTrainingOpponentDeck ? cbTrainingOpponentDeck->getSelected() : -1;
-	if(player_index < 0 || opponent_index < 0)
+	if(player_index < 0)
 		return false;
 	const wchar_t* player_name = cbTrainingPlayerDeck->getItem(player_index);
-	const wchar_t* opponent_name = cbTrainingOpponentDeck->getItem(opponent_index);
-	Deck player_deck;
-	Deck opponent_deck;
 	if(!deckManager.LoadCurrentDeck(player_name, false))
 		return false;
-	player_deck = deckManager.current_deck;
-	if(!deckManager.LoadCurrentDeck(opponent_name, false))
-		return false;
-	opponent_deck = deckManager.current_deck;
+	Deck player_deck = deckManager.current_deck;
+	ApplyTrainingDeckOrder(player_deck);
 	TrainingConfig config;
 	for(auto* card : player_deck.main)
 		config.player_main.push_back(card->code);
 	for(auto* card : player_deck.extra)
 		config.player_extra.push_back(card->code);
-	for(auto* card : opponent_deck.main)
-		config.opponent_main.push_back(card->code);
-	for(auto* card : opponent_deck.extra)
-		config.opponent_extra.push_back(card->code);
 	long lp = ebTrainingLP ? std::wcstol(ebTrainingLP->getText(), nullptr, 10) : 8000;
 	long hand = ebTrainingHand ? std::wcstol(ebTrainingHand->getText(), nullptr, 10) : 5;
+	if(hand < 0)
+		hand = 5;
+	if(hand > 20)
+		hand = 20;
 	config.start_lp = lp > 0 ? (int)lp : 8000;
-	config.start_hand = hand >= 0 ? (int)hand : 5;
+	config.start_hand = (int)hand;
 	config.fixed_hand = chkTrainingFixedHand && chkTrainingFixedHand->isChecked();
 	config.draw_count = 1;
+	std::vector<uint32_t> opponent_hand;
+	if(!ParseOpponentHand(opponent_hand, config.start_hand))
+		return false;
+	config.opponent_main = opponent_hand;
+	while(config.opponent_main.size() < 40)
+		config.opponent_main.push_back(89631139);
+	config.opponent_extra.clear();
 	config.policy = DUEL_TRAINING_PASSIVE;
 	SingleMode::StartTraining(config);
 	return true;
 }
 void Game::PreviewTrainingHands() {
 	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
-	int opponent_index = cbTrainingOpponentDeck ? cbTrainingOpponentDeck->getSelected() : -1;
-	if(player_index < 0 || opponent_index < 0)
+	if(player_index < 0)
 		return;
 	const wchar_t* player_name = cbTrainingPlayerDeck->getItem(player_index);
-	const wchar_t* opponent_name = cbTrainingOpponentDeck->getItem(opponent_index);
 	if(!deckManager.LoadCurrentDeck(player_name, false)) {
 		env->addMessageBox(L"Opening hand", L"Could not load the player deck.");
 		return;
 	}
 	Deck player_deck = deckManager.current_deck;
-	if(!deckManager.LoadCurrentDeck(opponent_name, false)) {
-		env->addMessageBox(L"Opening hand", L"Could not load the opponent deck.");
-		return;
-	}
-	Deck opponent_deck = deckManager.current_deck;
+	ApplyTrainingDeckOrder(player_deck);
 	long hand = ebTrainingHand ? std::wcstol(ebTrainingHand->getText(), nullptr, 10) : 5;
-	if(hand < 1)
+	if(hand < 0)
 		hand = 5;
 	if(hand > 20)
 		hand = 20;
+	std::vector<uint32_t> opponent_hand;
+	if(!ParseOpponentHand(opponent_hand, (int)hand))
+		return;
 	std::wstring text;
 	if(!chkTrainingFixedHand || !chkTrainingFixedHand->isChecked())
 		text += L"Fixed opening hand is off; this is the deck-order preview.\n\n";
-	auto append_hand = [&](const wchar_t* label, const Deck& deck) {
-		text += label;
-		text += L":\n";
-		if(deck.main.empty()) {
+	auto append_code = [&](uint32_t code) {
+		const wchar_t* name = dataManager.GetName(code);
+		if(name && *name)
+			text += name;
+		else
+			text += std::to_wstring(code);
+	};
+	auto append_player = [&]() {
+		text += L"Player:\n";
+		if(player_deck.main.empty()) {
 			text += L"  (empty)\n";
 		} else {
-			for(size_t i = 0; i < deck.main.size() && (long)i < hand; ++i) {
-				uint32_t code = deck.main[i]->code;
-				CardString cs;
+			for(size_t i = 0; i < player_deck.main.size() && (long)i < hand; ++i) {
 				text += L"  ";
-				if(dataManager.GetString(code, &cs) && !cs.name.empty())
-					text += cs.name;
-				else
-					text += std::to_wstring(code);
+				append_code(player_deck.main[i]->code);
 				text += L"\n";
 			}
 		}
 		text += L"\n";
 	};
-	append_hand(L"Player", player_deck);
-	append_hand(L"Opponent", opponent_deck);
+	auto append_opponent = [&]() {
+		text += L"Opponent:\n";
+		if(opponent_hand.empty()) {
+			text += L"  (empty)\n";
+		} else {
+			for(uint32_t code : opponent_hand) {
+				text += L"  ";
+				append_code(code);
+				text += L"\n";
+			}
+		}
+		text += L"\n";
+	};
+	append_player();
+	append_opponent();
 	env->addMessageBox(L"Opening hand", text.c_str());
 }
 void Game::RefreshBot() {

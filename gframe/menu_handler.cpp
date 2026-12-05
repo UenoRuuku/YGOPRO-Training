@@ -370,6 +370,10 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				mainGame->PreviewTrainingHands();
 				break;
 			}
+			case BUTTON_TRAINING_EDIT_DECK: {
+				mainGame->EditTrainingDeck();
+				break;
+			}
 			case BUTTON_TRAINING_CANCEL: {
 				mainGame->HideElement(mainGame->wTrainingSetup);
 				mainGame->ShowElement(mainGame->wMainMenu);

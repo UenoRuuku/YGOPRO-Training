@@ -118,7 +118,16 @@ void DeckBuilder::Terminate() {
 	mainGame->btnBigCardZoomOut->setVisible(false);
 	mainGame->btnBigCardClose->setVisible(false);
 	mainGame->ResizeChatInputWindow();
-	mainGame->PopupElement(mainGame->wMainMenu);
+	if(mainGame->deck_edit_return_training) {
+		mainGame->deck_edit_return_training = false;
+		mainGame->HideElement(mainGame->wMainMenu);
+		mainGame->ShowElement(mainGame->wTrainingSetup);
+	} else {
+		mainGame->PopupElement(mainGame->wMainMenu);
+	}
+	mainGame->btnManageDeck->setEnabled(true);
+	mainGame->cbDBCategory->setEnabled(true);
+	mainGame->cbDBDecks->setEnabled(true);
 	mainGame->device->setEventReceiver(&mainGame->menuHandler);
 	mainGame->wACMessage->setVisible(false);
 	mainGame->ClearTextures();

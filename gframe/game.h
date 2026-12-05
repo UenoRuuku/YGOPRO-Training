@@ -190,6 +190,9 @@ public:
 	void ShowTrainingSetup();
 	bool StartTrainingFromSetup();
 	void PreviewTrainingHands();
+	void EditTrainingDeck();
+	bool ParseOpponentHand(std::vector<uint32_t>& codes, int count);
+	void ApplyTrainingDeckOrder(Deck& deck);
 	void Draw2DImageQuad(irr::video::IVideoDriver* driver, irr::video::ITexture* texture, const irr::core::recti& sourceRect,
 						 const irr::core::vector2di corner[4], bool useAlphaChannel = true, irr::video::SColor color = 0xffffffff);
 	void DrawSelectionLine(irr::video::S3DVertex* vec, bool stipple, irr::video::SColor color);
@@ -336,6 +339,7 @@ public:
 	bool chain_when_avail{};
 
 	bool is_building{};
+	bool deck_edit_return_training{};
 	bool is_siding{};
 	bool exit_on_return{ false };
 	bool open_file{ false };
@@ -509,12 +513,14 @@ public:
 	irr::gui::IGUIButton* btnSinglePlayCancel{};
 	//training
 	irr::gui::IGUIComboBox* cbTrainingPlayerDeck{};
-	irr::gui::IGUIComboBox* cbTrainingOpponentDeck{};
 	irr::gui::IGUIComboBox* cbTrainingPolicy{};
+	irr::gui::IGUIComboBox* cbTrainingDeckOrder{};
 	irr::gui::IGUIEditBox* ebTrainingLP{};
 	irr::gui::IGUIEditBox* ebTrainingHand{};
+	irr::gui::IGUIEditBox* ebTrainingOpponentHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
 	irr::gui::IGUIButton* btnTrainingPreview{};
+	irr::gui::IGUIButton* btnTrainingEditDeck{};
 	irr::gui::IGUIButton* btnTrainingStart{};
 	irr::gui::IGUIButton* btnTrainingCancel{};
 	//hand
@@ -835,6 +841,7 @@ extern Game* mainGame;
 #define BUTTON_TRAINING_CANCEL		381
 #define BUTTON_TRAINING_MODE		382
 #define BUTTON_TRAINING_PREVIEW		383
+#define BUTTON_TRAINING_EDIT_DECK	384
 #define BUTTON_CHAIN_IGNORE			264
 #define BUTTON_CHAIN_ALWAYS			265
 #define BUTTON_CHAIN_WHENAVAIL		266
