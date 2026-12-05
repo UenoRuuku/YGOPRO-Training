@@ -48,9 +48,11 @@ void SingleMode::TrainingThread() {
 	std::memcpy(shuffle_seed, seed_sequence, sizeof seed_sequence);
 	shuffle_seed[SEED_COUNT] = 1;
 	mtrandom rnd(shuffle_seed, SEED_COUNT + 1);
-	rnd.shuffle_vector(player_main);
+	if(!config.fixed_hand) {
+		rnd.shuffle_vector(player_main);
+		rnd.shuffle_vector(opponent_main);
+	}
 	rnd.shuffle_vector(player_extra);
-	rnd.shuffle_vector(opponent_main);
 	rnd.shuffle_vector(opponent_extra);
 
 	set_script_reader(DataManager::ScriptReaderEx);

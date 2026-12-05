@@ -937,8 +937,10 @@ bool Game::Initialize() {
 	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(250, 115, 340, 140), true, wTrainingSetup);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(380, 300, 490, 325), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(490, 300, 590, 325), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
+	chkTrainingFixedHand = env->addCheckBox(false, irr::core::rect<irr::s32>(10, 145, 300, 167), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
+	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(310, 140, 420, 165), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
 	env->addStaticText(L"Play a normal duel against a local policy. Undo and stats will be added next.",
-		irr::core::rect<irr::s32>(10, 160, 580, 280), false, true, wTrainingSetup);
+		irr::core::rect<irr::s32>(10, 190, 580, 280), false, true, wTrainingSetup);
 	RefreshTrainingDecks();
 	//replay save
 	wReplaySave = env->addWindow(irr::core::rect<irr::s32>(510, 200, 820, 320), false, dataManager.GetSysString(1340));
@@ -1469,10 +1471,59 @@ bool Game::StartTrainingFromSetup() {
 	long hand = ebTrainingHand ? std::wcstol(ebTrainingHand->getText(), nullptr, 10) : 5;
 	config.start_lp = lp > 0 ? (int)lp : 8000;
 	config.start_hand = hand >= 0 ? (int)hand : 5;
+	config.fixed_hand = chkTrainingFixedHand && chkTrainingFixedHand->isChecked();
 	config.draw_count = 1;
 	config.policy = DUEL_TRAINING_PASSIVE;
 	SingleMode::StartTraining(config);
 	return true;
+}
+void Game::PreviewTrainingHands() {
+	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
+	int opponent_index = cbTrainingOpponentDeck ? cbTrainingOpponentDeck->getSelected() : -1;
+	if(player_index < 0 || opponent_index < 0)
+		return;
+	const wchar_t* player_name = cbTrainingPlayerDeck->getItem(player_index);
+	const wchar_t* opponent_name = cbTrainingOpponentDeck->getItem(opponent_index);
+	if(!deckManager.LoadCurrentDeck(player_name, false)) {
+		env->addMessageBox(L"Opening hand", L"Could not load the player deck.");
+		return;
+	}
+	Deck player_deck = deckManager.current_deck;
+	if(!deckManager.LoadCurrentDeck(opponent_name, false)) {
+		env->addMessageBox(L"Opening hand", L"Could not load the opponent deck.");
+		return;
+	}
+	Deck opponent_deck = deckManager.current_deck;
+	long hand = ebTrainingHand ? std::wcstol(ebTrainingHand->getText(), nullptr, 10) : 5;
+	if(hand < 1)
+		hand = 5;
+	if(hand > 20)
+		hand = 20;
+	std::wstring text;
+	if(!chkTrainingFixedHand || !chkTrainingFixedHand->isChecked())
+		text += L"Fixed opening hand is off; this is the deck-order preview.\n\n";
+	auto append_hand = [&](const wchar_t* label, const Deck& deck) {
+		text += label;
+		text += L":\n";
+		if(deck.main.empty()) {
+			text += L"  (empty)\n";
+		} else {
+			for(size_t i = 0; i < deck.main.size() && (long)i < hand; ++i) {
+				uint32_t code = deck.main[i]->code;
+				CardString cs;
+				text += L"  ";
+				if(dataManager.GetString(code, &cs) && !cs.name.empty())
+					text += cs.name;
+				else
+					text += std::to_wstring(code);
+				text += L"\n";
+			}
+		}
+		text += L"\n";
+	};
+	append_hand(L"Player", player_deck);
+	append_hand(L"Opponent", opponent_deck);
+	env->addMessageBox(L"Opening hand", text.c_str());
 }
 void Game::RefreshBot() {
 	if(!gameConf.enable_bot_mode)
