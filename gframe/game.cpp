@@ -918,29 +918,38 @@ bool Game::Initialize() {
 	stSinglePlayInfo = env->addStaticText(L"", irr::core::rect<irr::s32>(360, 40, 560, 160), false, true, tabSingle);
 	chkSinglePlayReturnDeckTop = env->addCheckBox(false, irr::core::rect<irr::s32>(360, 260, 560, 280), tabSingle, -1, dataManager.GetSysString(1238));
 	//training setup window
-	wTrainingSetup = env->addWindow(irr::core::rect<irr::s32>(220, 100, 820, 520), false, L"Training");
+	const auto screen_size = device->getVideoDriver()->getScreenSize();
+	int tw = std::min(900, (int)screen_size.Width - 80);
+	int th = std::min(320, (int)screen_size.Height - 80);
+	if(tw < 700)
+		tw = (int)screen_size.Width - 40;
+	if(th < 300)
+		th = (int)screen_size.Height - 40;
+	const int tx = ((int)screen_size.Width - tw) / 2;
+	const int ty = ((int)screen_size.Height - th) / 2;
+	wTrainingSetup = env->addWindow(irr::core::rect<irr::s32>(tx, ty, tx + tw, ty + th), false, L"Training");
 	wTrainingSetup->getCloseButton()->setVisible(false);
 	wTrainingSetup->setVisible(false);
-	env->addStaticText(L"Your deck", irr::core::rect<irr::s32>(10, 30, 120, 50), false, true, wTrainingSetup);
-	cbTrainingPlayerDeck = env->addComboBox(irr::core::rect<irr::s32>(130, 25, 380, 50), wTrainingSetup);
+	env->addStaticText(L"Your deck", irr::core::rect<irr::s32>(20, 30, 150, 50), false, true, wTrainingSetup);
+	cbTrainingPlayerDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 25, tw - 20, 50), wTrainingSetup);
 	cbTrainingPlayerDeck->setMaxSelectionRows(10);
-	env->addStaticText(L"Opponent deck", irr::core::rect<irr::s32>(10, 60, 120, 80), false, true, wTrainingSetup);
-	cbTrainingOpponentDeck = env->addComboBox(irr::core::rect<irr::s32>(130, 55, 380, 80), wTrainingSetup);
+	env->addStaticText(L"Opponent deck", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup);
+	cbTrainingOpponentDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 60, tw - 20, 85), wTrainingSetup);
 	cbTrainingOpponentDeck->setMaxSelectionRows(10);
-	env->addStaticText(L"Opponent", irr::core::rect<irr::s32>(10, 90, 120, 110), false, true, wTrainingSetup);
-	cbTrainingPolicy = env->addComboBox(irr::core::rect<irr::s32>(130, 85, 380, 110), wTrainingSetup);
+	env->addStaticText(L"Opponent", irr::core::rect<irr::s32>(20, 100, 150, 120), false, true, wTrainingSetup);
+	cbTrainingPolicy = env->addComboBox(irr::core::rect<irr::s32>(160, 95, tw - 20, 120), wTrainingSetup);
 	cbTrainingPolicy->addItem(L"Dummy (passive)");
 	cbTrainingPolicy->setSelected(0);
-	env->addStaticText(L"LP", irr::core::rect<irr::s32>(10, 120, 50, 140), false, true, wTrainingSetup);
-	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(60, 115, 180, 140), true, wTrainingSetup);
-	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(200, 120, 250, 140), false, true, wTrainingSetup);
-	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(250, 115, 340, 140), true, wTrainingSetup);
-	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(380, 300, 490, 325), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
-	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(490, 300, 590, 325), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
-	chkTrainingFixedHand = env->addCheckBox(false, irr::core::rect<irr::s32>(10, 145, 300, 167), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
-	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(310, 140, 420, 165), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
+	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 135, 60, 155), false, true, wTrainingSetup);
+	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 130, 190, 155), true, wTrainingSetup);
+	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 135, 280, 155), false, true, wTrainingSetup);
+	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 130, 390, 155), true, wTrainingSetup);
+	chkTrainingFixedHand = env->addCheckBox(false, irr::core::rect<irr::s32>(20, 175, 340, 197), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
+	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 170, 460, 195), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
 	env->addStaticText(L"Play a normal duel against a local policy. Undo and stats will be added next.",
-		irr::core::rect<irr::s32>(10, 190, 580, 280), false, true, wTrainingSetup);
+		irr::core::rect<irr::s32>(20, 215, tw - 20, th - 80), false, true, wTrainingSetup);
+	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
+	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
 	RefreshTrainingDecks();
 	//replay save
 	wReplaySave = env->addWindow(irr::core::rect<irr::s32>(510, 200, 820, 320), false, dataManager.GetSysString(1340));
