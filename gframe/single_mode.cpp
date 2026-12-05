@@ -13,9 +13,39 @@ namespace ygo {
 intptr_t SingleMode::pduel = 0;
 bool SingleMode::is_closing = false;
 bool SingleMode::is_continuing = false;
+bool SingleMode::is_training = false;
 Replay SingleMode::last_replay;
 size_t SingleMode::last_replay_response_size = 0;
 TrainingConfig SingleMode::training_config;
+
+static bool AutoTrainingPlace(uint8_t player, uint8_t count, uint32_t flag, unsigned char* resp) {
+	if(count == 0) {
+		std::memset(resp, 0, 3);
+		return true;
+	}
+	const uint32_t available = ~flag;
+	int written = 0;
+	auto add_zone = [&](int p, int location, int seq) {
+		if(written >= count)
+			return;
+		const uint32_t bit = 0x1U << (seq + (p == player ? 0 : 16) + (location == LOCATION_MZONE ? 0 : 8));
+		if(!(available & bit))
+			return;
+		resp[written * 3] = (unsigned char)p;
+		resp[written * 3 + 1] = (unsigned char)location;
+		resp[written * 3 + 2] = (unsigned char)seq;
+		++written;
+	};
+	for(int side = 0; side < 2; ++side) {
+		const int p = side == 0 ? player : 1 - player;
+		for(int seq = 0; seq < 7; ++seq) {
+			add_zone(p, LOCATION_MZONE, seq);
+			if(seq < 5)
+				add_zone(p, LOCATION_SZONE, seq);
+		}
+	}
+	return written == count;
+}
 
 bool SingleMode::StartPlay() {
 	std::thread(SinglePlayThread).detach();
@@ -29,6 +59,7 @@ bool SingleMode::StartTraining(const TrainingConfig& config) {
 }
 
 void SingleMode::TrainingThread() {
+	is_training = true;
 	const TrainingConfig config = training_config;
 	const int start_lp = config.start_lp > 0 ? config.start_lp : 8000;
 	const int start_hand = config.start_hand >= 0 ? config.start_hand : 5;
@@ -124,6 +155,7 @@ void SingleMode::TrainingThread() {
 	}
 	end_duel(pduel);
 	pduel = 0;
+	is_training = false;
 
 	if (!is_closing) {
 		mainGame->gMutex.lock();
@@ -469,7 +501,13 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 		case MSG_SELECT_PLACE:
 		case MSG_SELECT_DISFIELD: {
 			player = BufferIO::Read<uint8_t>(pbuf);
-			pbuf += 5;
+			count = BufferIO::Read<uint8_t>(pbuf);
+			const uint32_t place_flag = BufferIO::Read<uint32_t>(pbuf);
+			unsigned char place_response[64]{};
+			if(is_training && AutoTrainingPlace(player, count, place_flag, place_response)) {
+				set_responseb(pduel, place_response);
+				break;
+			}
 			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
 				mainGame->singleSignal.Reset();
 				mainGame->singleSignal.Wait();

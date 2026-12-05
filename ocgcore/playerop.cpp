@@ -579,10 +579,20 @@ int32_t field::select_chain(uint16_t step, uint8_t playerid, uint8_t spe_count) 
 int32_t field::select_place(uint16_t step, uint8_t playerid, uint32_t flag, uint8_t count) {
 	if(step == 0) {
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
+			bool prefer_st = false;
+			if(!core.current_chain.empty() && core.current_chain.back().triggering_effect) {
+				card* place_card = core.current_chain.back().triggering_effect->get_handler();
+				if(place_card && (place_card->data.type & TYPE_TRAP))
+					prefer_st = true;
+			}
 			flag = ~flag;
 			uint32_t filter;
 			int32_t pzone = 0;
-			if(flag & 0x7f) {
+			if(prefer_st && (flag & 0x1f00)) {
+				returns.bvalue[0] = 1;
+				returns.bvalue[1] = LOCATION_SZONE;
+				filter = (flag >> 8) & 0x1f;
+			} else if(flag & 0x7f) {
 				returns.bvalue[0] = 1;
 				returns.bvalue[1] = LOCATION_MZONE;
 				filter = flag & 0x7f;
