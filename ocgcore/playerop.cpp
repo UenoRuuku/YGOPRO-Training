@@ -578,7 +578,8 @@ int32_t field::select_chain(uint16_t step, uint8_t playerid, uint8_t spe_count) 
 }
 int32_t field::select_place(uint16_t step, uint8_t playerid, uint32_t flag, uint8_t count) {
 	if(step == 0) {
-		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
+		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)
+			&& !(core.duel_options & DUEL_TRAINING_RULES)) {
 			bool prefer_st = false;
 			if(!core.current_chain.empty() && core.current_chain.back().triggering_effect) {
 				card* place_card = core.current_chain.back().triggering_effect->get_handler();
