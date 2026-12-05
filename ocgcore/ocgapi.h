@@ -43,6 +43,7 @@ OCGCORE_API intptr_t create_duel_v2(uint32_t seed_sequence[]);
 OCGCORE_API void start_duel(intptr_t pduel, uint32_t options);
 OCGCORE_API void end_duel(intptr_t pduel);
 OCGCORE_API void set_player_info(intptr_t pduel, int32_t playerid, int32_t lp, int32_t startcount, int32_t drawcount);
+OCGCORE_API void set_training_plan(intptr_t pduel, const training_rule* rules, int32_t count);
 OCGCORE_API void get_log_message(intptr_t pduel, char* buf);
 OCGCORE_API int32_t get_message(intptr_t pduel, uint8_t* buf);
 OCGCORE_API uint32_t process(intptr_t pduel);

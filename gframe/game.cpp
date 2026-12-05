@@ -14,6 +14,8 @@
 #include <thread>
 #include <chrono>
 #include <sstream>
+#include <map>
+#include <cwchar>
 
 void ClickButton(irr::gui::IGUIElement* btn);
 
@@ -55,7 +57,9 @@ constexpr uint32_t kTrainingHandCards[TRAINING_HAND_CHECKBOX_COUNT] = {
 	84192580, // 欢聚友伴·抖抖海月水母
 	42141493, // 欢聚友伴·茸茸长尾山雀
 	23434538, // 增殖的G
-	10045474, // 无限泡影
+	10045474, // 无限泡影 A
+	10045474, // 无限泡影 B
+	10045474, // 无限泡影 C
 	14558127, // 灰流丽
 	59438930, // 幽鬼兔
 	27204311, // 原始生命态 尼比鲁
@@ -934,10 +938,10 @@ bool Game::Initialize() {
 	//training setup window
 	const auto screen_size = device->getVideoDriver()->getScreenSize();
 	int tw = std::min(900, (int)screen_size.Width - 80);
-	int th = std::min(500, (int)screen_size.Height - 80);
+	int th = std::min(540, (int)screen_size.Height - 80);
 	if(tw < 700)
 		tw = (int)screen_size.Width - 40;
-	if(th < 460)
+	if(th < 500)
 		th = (int)screen_size.Height - 40;
 	const int tx = ((int)screen_size.Width - tw) / 2;
 	const int ty = ((int)screen_size.Height - th) / 2;
@@ -973,23 +977,68 @@ bool Game::Initialize() {
 			const int y = 160 + row * 26;
 			wchar_t label[128]{};
 			const wchar_t* card_name = dataManager.GetName(kTrainingHandCards[i]);
-			myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"Unknown");
+			if(i >= 3 && i <= 5)
+				myswprintf(label, L"%ls %c", card_name && *card_name ? card_name : L"Unknown", (wchar_t)(L'A' + (i - 3)));
+			else
+				myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"Unknown");
 			chkTrainingHand[i] = env->addCheckBox(false, irr::core::rect<irr::s32>(x, y, x + colw, y + 22),
 				wTrainingSetup, TRAINING_HAND_CHECKBOX_BASE + i, label);
 		}
 	}
-	env->addStaticText(L"Behavior: auto activate when legal.", irr::core::rect<irr::s32>(20, 268, 460, 288), false, true, wTrainingSetup);
-	chkTrainingFillHand = env->addCheckBox(true, irr::core::rect<irr::s32>(480, 266, 800, 288), wTrainingSetup, -1, L"Fill opponent hand to 5");
-	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 300, 60, 320), false, true, wTrainingSetup);
-	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 295, 190, 320), true, wTrainingSetup);
-	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 300, 280, 320), false, true, wTrainingSetup);
-	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 295, 390, 320), true, wTrainingSetup);
-	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 335, 340, 357), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
-	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 330, 460, 355), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
-	env->addStaticText(L"Select up to five hand cards. They will be stacked into the opponent opening hand and activated automatically; the rest of the hand is Blue-Eyes.",
-		irr::core::rect<irr::s32>(20, 375, tw - 20, th - 70), false, true, wTrainingSetup);
+	env->addStaticText(L"Each card copy can use its own rule. Open Rules to configure.", irr::core::rect<irr::s32>(20, 295, 460, 315), false, true, wTrainingSetup);
+	chkTrainingFillHand = env->addCheckBox(true, irr::core::rect<irr::s32>(480, 293, 800, 315), wTrainingSetup, -1, L"Fill opponent hand to 5");
+	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 330, 60, 350), false, true, wTrainingSetup);
+	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 325, 190, 350), true, wTrainingSetup);
+	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 330, 280, 350), false, true, wTrainingSetup);
+	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 325, 390, 350), true, wTrainingSetup);
+	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 365, 340, 387), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
+	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 360, 460, 385), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
+	btnTrainingRules = env->addButton(irr::core::rect<irr::s32>(20, 400, 160, 425), wTrainingSetup, BUTTON_TRAINING_RULES, L"Rules...");
+	env->addStaticText(L"Select up to five hand cards. Rules decide when each copy activates; if the target/effect is not legal, the rule is ignored.",
+		irr::core::rect<irr::s32>(180, 398, tw - 20, th - 70), false, true, wTrainingSetup);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
+	{
+		const int rw = 1000;
+		const int rh = 440;
+		const int rx = std::max(0, ((int)screen_size.Width - rw) / 2);
+		const int ry = std::max(0, ((int)screen_size.Height - rh) / 2);
+		wTrainingRules = env->addWindow(irr::core::rect<irr::s32>(rx, ry, rx + rw, ry + rh), false, L"Hand rules");
+		wTrainingRules->getCloseButton()->setVisible(false);
+		wTrainingRules->setVisible(false);
+		env->addStaticText(L"Card", irr::core::rect<irr::s32>(20, 30, 270, 50), false, true, wTrainingRules);
+		env->addStaticText(L"Behavior", irr::core::rect<irr::s32>(280, 30, 500, 50), false, true, wTrainingRules);
+		env->addStaticText(L"Target card (name)", irr::core::rect<irr::s32>(510, 30, 760, 50), false, true, wTrainingRules);
+		env->addStaticText(L"Effect", irr::core::rect<irr::s32>(770, 30, 830, 50), false, true, wTrainingRules);
+		env->addStaticText(L"Text", irr::core::rect<irr::s32>(840, 30, 920, 50), false, true, wTrainingRules);
+		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+			const int y = 60 + i * 34;
+			wchar_t label[128]{};
+			const wchar_t* card_name = dataManager.GetName(kTrainingHandCards[i]);
+			if(i >= 3 && i <= 5)
+				myswprintf(label, L"%ls %c", card_name && *card_name ? card_name : L"Unknown", (wchar_t)(L'A' + (i - 3)));
+			else
+				myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"Unknown");
+			env->addStaticText(label, irr::core::rect<irr::s32>(20, y, 270, y + 24), false, true, wTrainingRules);
+			cbTrainingRuleBehavior[i] = env->addComboBox(irr::core::rect<irr::s32>(280, y, 500, y + 24), wTrainingRules);
+			cbTrainingRuleBehavior[i]->addItem(L"Legal");
+			cbTrainingRuleBehavior[i]->addItem(L"On monster Summon/SP");
+			cbTrainingRuleBehavior[i]->addItem(L"On card effect");
+			cbTrainingRuleBehavior[i]->setSelected(0);
+			ebTrainingRuleTarget[i] = env->addEditBox(L"", irr::core::rect<irr::s32>(510, y, 760, y + 24), true, wTrainingRules);
+			cbTrainingRuleEffect[i] = env->addComboBox(irr::core::rect<irr::s32>(770, y, 830, y + 24), wTrainingRules);
+			cbTrainingRuleEffect[i]->addItem(L"#1");
+			cbTrainingRuleEffect[i]->addItem(L"#2");
+			cbTrainingRuleEffect[i]->addItem(L"#3");
+			cbTrainingRuleEffect[i]->setSelected(0);
+			env->addButton(irr::core::rect<irr::s32>(840, y, 920, y + 24), wTrainingRules,
+				BUTTON_TRAINING_RULES_TEXT_BASE + i, L"Text");
+		}
+		env->addStaticText(L"Effect # selects the listed text effect; if the target or effect is not legal, the rule is ignored.",
+			irr::core::rect<irr::s32>(20, 370, rw - 20, 390), false, true, wTrainingRules);
+		env->addButton(irr::core::rect<irr::s32>(rw - 230, rh - 40, rw - 120, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_OK, L"OK");
+		env->addButton(irr::core::rect<irr::s32>(rw - 110, rh - 40, rw - 20, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_CANCEL, L"Cancel");
+	}
 	RefreshTrainingDecks();
 	//replay save
 	wReplaySave = env->addWindow(irr::core::rect<irr::s32>(510, 200, 820, 320), false, dataManager.GetSysString(1340));
@@ -1553,6 +1602,81 @@ void Game::OnTrainingHandToggled(int index) {
 		env->addMessageBox(L"Opponent hand", L"Select at most five cards.");
 	}
 }
+uint32_t Game::ResolveTrainingTarget(const wchar_t* name) {
+	if(!name || !*name)
+		return 0;
+	uint32_t partial = 0;
+	for(const auto& entry : dataManager.GetDataTable()) {
+		const wchar_t* card_name = dataManager.GetName(entry.first);
+		if(!card_name || !*card_name)
+			continue;
+		if(!mywcsncasecmp(card_name, name, 256))
+			return entry.first;
+		if(!partial && std::wcsstr(card_name, name))
+			partial = entry.first;
+	}
+	return partial;
+}
+void Game::OpenTrainingRules() {
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		cbTrainingRuleBehavior[i]->setSelected(hand_rules[i].behavior);
+		if(hand_rules[i].target) {
+			const wchar_t* name = dataManager.GetName(hand_rules[i].target);
+			ebTrainingRuleTarget[i]->setText(name ? name : L"");
+		} else {
+			ebTrainingRuleTarget[i]->setText(L"");
+		}
+		cbTrainingRuleEffect[i]->setSelected(hand_rules[i].effect > 0 ? hand_rules[i].effect - 1 : 0);
+	}
+	wTrainingSetup->setVisible(false);
+	wTrainingRules->setVisible(true);
+	int screen_w = (int)device->getVideoDriver()->getScreenSize().Width;
+	int screen_h = (int)device->getVideoDriver()->getScreenSize().Height;
+#ifdef _WIN32
+	RECT client_rect{};
+	if(hWnd && GetClientRect(hWnd, &client_rect)) {
+		screen_w = client_rect.right;
+		screen_h = client_rect.bottom;
+	}
+#endif
+	const auto r = wTrainingRules->getRelativePosition();
+	const int w = r.getWidth();
+	const int h = r.getHeight();
+	const int x = std::max(0, (screen_w - w) / 2);
+	const int y = std::max(0, (screen_h - h) / 2);
+	wTrainingRules->setRelativePosition(irr::core::rect<irr::s32>(x, y, x + w, y + h));
+	wTrainingRules->getParent()->bringToFront(wTrainingRules);
+}
+void Game::ApplyTrainingRules() {
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		const int behavior = cbTrainingRuleBehavior[i]->getSelected();
+		const uint32_t target = ResolveTrainingTarget(ebTrainingRuleTarget[i]->getText());
+		if(behavior != 0 && target == 0) {
+			env->addMessageBox(L"Hand rules", L"Target card not found. Enter a card name first.");
+			return;
+		}
+		hand_rules[i].behavior = behavior;
+		hand_rules[i].target = behavior == 0 ? 0 : target;
+		hand_rules[i].effect = behavior == 2 ? cbTrainingRuleEffect[i]->getSelected() + 1 : 0;
+	}
+	wTrainingRules->setVisible(false);
+	wTrainingSetup->setVisible(true);
+}
+void Game::ShowTrainingRuleText(int index) {
+	if(index < 0 || index >= TRAINING_HAND_CHECKBOX_COUNT)
+		return;
+	uint32_t code = ResolveTrainingTarget(ebTrainingRuleTarget[index]->getText());
+	if(code == 0) {
+		env->addMessageBox(L"Card effects", L"Enter a valid target card name first.");
+		return;
+	}
+	const wchar_t* text = dataManager.GetText(code);
+	if(!text || !*text) {
+		env->addMessageBox(L"Card effects", L"No effect text found for this card.");
+		return;
+	}
+	env->addMessageBox(L"Card effects", text);
+}
 void Game::EditTrainingDeck() {
 	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
 	if(player_index < 0)
@@ -1601,12 +1725,27 @@ bool Game::StartTrainingFromSetup() {
 		config.opponent_main.push_back(89631139);
 	config.opponent_extra.clear();
 	config.policy = DUEL_TRAINING_PASSIVE;
+	std::map<uint32_t, int> copy_index;
 	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
-		if(chkTrainingHand[i] && chkTrainingHand[i]->isChecked()) {
-			config.policy |= DUEL_TRAINING_AUTO_ACTIVATE;
-			break;
+		if(!chkTrainingHand[i] || !chkTrainingHand[i]->isChecked())
+			continue;
+		const uint32_t code = kTrainingHandCards[i];
+		training_rule rule{};
+		rule.card = code;
+		rule.copy = (uint8_t)copy_index[code]++;
+		rule.behavior = (uint8_t)hand_rules[i].behavior;
+		rule.effect = (uint8_t)hand_rules[i].effect;
+		if(rule.behavior != TRAINING_BEHAVIOR_LEGAL) {
+			if(hand_rules[i].target == 0) {
+				env->addMessageBox(L"Hand rules", L"Please configure a target card for the selected rule.");
+				return false;
+			}
+			rule.target = hand_rules[i].target;
 		}
+		config.rules.push_back(rule);
 	}
+	if(!config.rules.empty())
+		config.policy |= DUEL_TRAINING_RULES;
 	SingleMode::StartTraining(config);
 	return true;
 }

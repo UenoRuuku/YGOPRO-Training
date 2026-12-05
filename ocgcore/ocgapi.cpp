@@ -139,6 +139,15 @@ void set_player_info(intptr_t pduel, int32_t playerid, int32_t lp, int32_t start
 	if(drawcount >= 0)
 		pd->game_field->player[playerid].draw_count = drawcount;
 }
+void set_training_plan(intptr_t pduel, const training_rule* rules, int32_t count) {
+	duel* pd = (duel*)pduel;
+	if(!pd || !rules || count <= 0) {
+		if(pd)
+			pd->training_plan.clear();
+		return;
+	}
+	pd->training_plan.assign(rules, rules + count);
+}
 void get_log_message(intptr_t pduel, char* buf) {
 	duel* pd = (duel*)pduel;
 	std::strncpy(buf, pd->strbuffer, sizeof pd->strbuffer - 1);

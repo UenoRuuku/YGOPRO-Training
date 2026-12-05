@@ -60,6 +60,8 @@ void SingleMode::TrainingThread() {
 	set_card_reader(DataManager::CardReader);
 	set_message_handler(SingleMode::MessageHandler);
 	pduel = create_duel_v2(seed_sequence);
+	if(!config.rules.empty())
+		set_training_plan(pduel, config.rules.data(), (int32_t)config.rules.size());
 	set_player_info(pduel, 0, start_lp, start_hand, draw_count);
 	set_player_info(pduel, 1, start_lp, opponent_start_hand, draw_count);
 

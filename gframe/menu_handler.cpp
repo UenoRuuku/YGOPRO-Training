@@ -379,6 +379,19 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				mainGame->EditTrainingDeck();
 				break;
 			}
+			case BUTTON_TRAINING_RULES: {
+				mainGame->OpenTrainingRules();
+				break;
+			}
+			case BUTTON_TRAINING_RULES_OK: {
+				mainGame->ApplyTrainingRules();
+				break;
+			}
+			case BUTTON_TRAINING_RULES_CANCEL: {
+				mainGame->wTrainingRules->setVisible(false);
+				mainGame->wTrainingSetup->setVisible(true);
+				break;
+			}
 			case TRAINING_HAND_CHECKBOX_BASE + 0: mainGame->OnTrainingHandToggled(0); break;
 			case TRAINING_HAND_CHECKBOX_BASE + 1: mainGame->OnTrainingHandToggled(1); break;
 			case TRAINING_HAND_CHECKBOX_BASE + 2: mainGame->OnTrainingHandToggled(2); break;
@@ -386,6 +399,17 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 			case TRAINING_HAND_CHECKBOX_BASE + 4: mainGame->OnTrainingHandToggled(4); break;
 			case TRAINING_HAND_CHECKBOX_BASE + 5: mainGame->OnTrainingHandToggled(5); break;
 			case TRAINING_HAND_CHECKBOX_BASE + 6: mainGame->OnTrainingHandToggled(6); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 7: mainGame->OnTrainingHandToggled(7); break;
+			case TRAINING_HAND_CHECKBOX_BASE + 8: mainGame->OnTrainingHandToggled(8); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 0: mainGame->ShowTrainingRuleText(0); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 1: mainGame->ShowTrainingRuleText(1); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 2: mainGame->ShowTrainingRuleText(2); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 3: mainGame->ShowTrainingRuleText(3); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 4: mainGame->ShowTrainingRuleText(4); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 5: mainGame->ShowTrainingRuleText(5); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 6: mainGame->ShowTrainingRuleText(6); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 7: mainGame->ShowTrainingRuleText(7); break;
+			case BUTTON_TRAINING_RULES_TEXT_BASE + 8: mainGame->ShowTrainingRuleText(8); break;
 			case BUTTON_TRAINING_CANCEL: {
 				mainGame->HideElement(mainGame->wTrainingSetup);
 				mainGame->ShowElement(mainGame->wMainMenu);

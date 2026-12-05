@@ -169,6 +169,12 @@ struct FadingUnit {
 	irr::core::vector2di fadingDiff;
 };
 
+struct TrainingHandRule {
+	int behavior = 0;
+	uint32_t target = 0;
+	int effect = 0;
+};
+
 class Game {
 
 public:
@@ -193,6 +199,10 @@ public:
 	void EditTrainingDeck();
 	bool BuildOpponentHand(std::vector<uint32_t>& codes, int count);
 	void OnTrainingHandToggled(int index);
+	void OpenTrainingRules();
+	void ApplyTrainingRules();
+	void ShowTrainingRuleText(int index);
+	uint32_t ResolveTrainingTarget(const wchar_t* name);
 	void ApplyTrainingDeckOrder(Deck& deck);
 	void Draw2DImageQuad(irr::video::IVideoDriver* driver, irr::video::ITexture* texture, const irr::core::recti& sourceRect,
 						 const irr::core::vector2di corner[4], bool useAlphaChannel = true, irr::video::SColor color = 0xffffffff);
@@ -521,7 +531,13 @@ public:
 	irr::gui::IGUIEditBox* ebTrainingHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
 	irr::gui::IGUICheckBox* chkTrainingFillHand{};
-	irr::gui::IGUICheckBox* chkTrainingHand[7]{};
+	irr::gui::IGUIWindow* wTrainingRules{};
+	irr::gui::IGUIComboBox* cbTrainingRuleBehavior[9]{};
+	irr::gui::IGUIEditBox* ebTrainingRuleTarget[9]{};
+	irr::gui::IGUIComboBox* cbTrainingRuleEffect[9]{};
+	irr::gui::IGUIButton* btnTrainingRules{};
+	TrainingHandRule hand_rules[9];
+	irr::gui::IGUICheckBox* chkTrainingHand[9]{};
 	irr::gui::IGUIButton* btnTrainingPreview{};
 	irr::gui::IGUIButton* btnTrainingEditDeck{};
 	irr::gui::IGUIButton* btnTrainingStart{};
@@ -846,7 +862,11 @@ extern Game* mainGame;
 #define BUTTON_TRAINING_PREVIEW		393
 #define BUTTON_TRAINING_EDIT_DECK	394
 #define TRAINING_HAND_CHECKBOX_BASE	395
-#define TRAINING_HAND_CHECKBOX_COUNT	7
+#define TRAINING_HAND_CHECKBOX_COUNT	9
+#define BUTTON_TRAINING_RULES	404
+#define BUTTON_TRAINING_RULES_OK	405
+#define BUTTON_TRAINING_RULES_CANCEL	406
+#define BUTTON_TRAINING_RULES_TEXT_BASE	407
 #define BUTTON_CHAIN_IGNORE			264
 #define BUTTON_CHAIN_ALWAYS			265
 #define BUTTON_CHAIN_WHENAVAIL		266

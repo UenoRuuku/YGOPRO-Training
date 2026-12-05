@@ -426,6 +426,19 @@ inline bool check_playerid(int32_t playerid) {
 #define DUEL_REVEAL_DECK_SEQ	0x100
 #define DUEL_TRAINING_PASSIVE	0x200
 #define DUEL_TRAINING_AUTO_ACTIVATE	0x400
+#define DUEL_TRAINING_RULES	0x800
+
+#define TRAINING_BEHAVIOR_LEGAL	0
+#define TRAINING_BEHAVIOR_SUMMON	1
+#define TRAINING_BEHAVIOR_EFFECT	2
+
+struct training_rule {
+	uint32_t card;
+	uint32_t target;
+	uint8_t behavior;
+	uint8_t copy;
+	uint8_t effect;
+};
 
 //Activity
 #define ACTIVITY_SUMMON			1

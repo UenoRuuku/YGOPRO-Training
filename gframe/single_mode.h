@@ -12,6 +12,7 @@ struct TrainingConfig {
 	std::vector<uint32_t> player_extra;
 	std::vector<uint32_t> opponent_main;
 	std::vector<uint32_t> opponent_extra;
+	std::vector<training_rule> rules;
 	int start_lp = 8000;
 	int start_hand = 5;
 	int opponent_start_hand = 5;

@@ -32,6 +32,7 @@ public:
 	mtrandom random;
 
 	std::vector<uint8_t> message_buffer;
+	std::vector<training_rule> training_plan;
 	std::unordered_set<card*> cards;
 	std::unordered_set<card*> assumes;
 	std::unordered_set<group*> groups;

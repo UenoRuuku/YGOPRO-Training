@@ -14,6 +14,65 @@
 #include <algorithm>
 #include <stack>
 
+static int training_copy_index(duel* pduel, uint8_t playerid, card* pcard) {
+	if(!pcard)
+		return 0;
+	int index = 0;
+	for(auto* c : pduel->game_field->player[playerid].list_hand) {
+		if(c == pcard)
+			return index;
+		if(c && c->data.code == pcard->data.code)
+			++index;
+	}
+	return 0;
+}
+static bool training_target_summoned(duel* pduel, uint32_t target) {
+	if(!target)
+		return false;
+	if(pduel->game_field->core.summoning_card && pduel->game_field->core.summoning_card->data.code == target)
+		return true;
+	for(auto* c : pduel->game_field->core.special_summoning) {
+		if(c && c->data.code == target)
+			return true;
+	}
+	return false;
+}
+static bool training_target_effect(duel* pduel, uint32_t target) {
+	if(!target || pduel->game_field->core.current_chain.empty())
+		return false;
+	const auto& ch = pduel->game_field->core.current_chain.back();
+	if(!ch.triggering_effect)
+		return false;
+	card* c = ch.triggering_effect->get_handler();
+	return c && c->data.code == target;
+}
+static const training_rule* training_find_rule(duel* pduel, uint8_t playerid, card* pcard) {
+	if(!pcard)
+		return nullptr;
+	const int copy = training_copy_index(pduel, playerid, pcard);
+	for(const auto& rule : pduel->training_plan) {
+		if(rule.card != pcard->data.code)
+			continue;
+		if(rule.copy != 0xff && rule.copy != copy)
+			continue;
+		switch(rule.behavior) {
+		case TRAINING_BEHAVIOR_LEGAL:
+			return &rule;
+		case TRAINING_BEHAVIOR_SUMMON:
+			if(training_target_summoned(pduel, rule.target))
+				return &rule;
+			break;
+		case TRAINING_BEHAVIOR_EFFECT:
+			if(training_target_effect(pduel, rule.target))
+				return &rule;
+			break;
+		default:
+			break;
+		}
+	}
+	return nullptr;
+}
+
 bool field::check_response(size_t vector_size, int32_t min_len, int32_t max_len) const {
 	const int32_t len = returns.bvalue[0];
 	if (len < min_len || len > max_len)
@@ -255,6 +314,10 @@ int32_t field::select_idle_command(uint16_t step, uint8_t playerid) {
 int32_t field::select_effect_yes_no(uint16_t step, uint8_t playerid, uint32_t description, card* pcard) {
 	if(step == 0) {
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
+			if(core.duel_options & DUEL_TRAINING_RULES) {
+				returns.ivalue[0] = training_find_rule(pduel, playerid, pcard) ? 1 : 0;
+				return TRUE;
+			}
 			if(core.duel_options & DUEL_TRAINING_AUTO_ACTIVATE)
 				returns.ivalue[0] = 1;
 			else
@@ -279,6 +342,10 @@ int32_t field::select_effect_yes_no(uint16_t step, uint8_t playerid, uint32_t de
 int32_t field::select_yes_no(uint16_t step, uint8_t playerid, uint32_t description) {
 	if(step == 0) {
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
+			if(core.duel_options & DUEL_TRAINING_RULES) {
+				returns.ivalue[0] = 0;
+				return TRUE;
+			}
 			if(core.duel_options & DUEL_TRAINING_AUTO_ACTIVATE)
 				returns.ivalue[0] = 1;
 			else
@@ -420,6 +487,24 @@ int32_t field::select_chain(uint16_t step, uint8_t playerid, uint8_t spe_count) 
 	if(step == 0) {
 		returns.ivalue[0] = -1;
 		if((playerid == 1) && (core.duel_options & DUEL_SIMPLE_AI)) {
+			if(core.duel_options & DUEL_TRAINING_RULES) {
+				for(size_t i = 0; i < core.select_chains.size(); ++i) {
+					effect* pe = core.select_chains[i].triggering_effect;
+					card* pc = pe ? pe->get_handler() : nullptr;
+					if(training_find_rule(pduel, playerid, pc)) {
+						returns.ivalue[0] = (int32_t)i;
+						return TRUE;
+					}
+				}
+				for(size_t i = 0; i < core.select_chains.size(); ++i) {
+					if(core.select_chains[i].flag & CHAIN_FORCED) {
+						returns.ivalue[0] = (int32_t)i;
+						return TRUE;
+					}
+				}
+				returns.ivalue[0] = -1;
+				return TRUE;
+			}
 			if(core.duel_options & DUEL_TRAINING_AUTO_ACTIVATE) {
 				returns.ivalue[0] = core.select_chains.empty() ? -1 : 0;
 				return TRUE;
