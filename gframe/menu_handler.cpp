@@ -37,6 +37,10 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				mainGame->OnTrainingHandToggled(id - TRAINING_HAND_CHECKBOX_BASE);
 			break;
 		}
+		if(event.GUIEvent.EventType == irr::gui::EGET_EDITBOX_ENTER && caller == mainGame->ebTrainingSearch) {
+			mainGame->RunTrainingSearch();
+			break;
+		}
 		switch(event.GUIEvent.EventType) {
 		case irr::gui::EGET_BUTTON_CLICKED: {
 			if(id < 110)
@@ -409,6 +413,21 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 			case BUTTON_TRAINING_RULES_TEXT_BASE + 6: mainGame->ShowTrainingRuleText(6); break;
 			case BUTTON_TRAINING_RULES_TEXT_BASE + 7: mainGame->ShowTrainingRuleText(7); break;
 			case BUTTON_TRAINING_RULES_TEXT_BASE + 8: mainGame->ShowTrainingRuleText(8); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 0: mainGame->OpenTrainingSearch(0); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 1: mainGame->OpenTrainingSearch(1); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 2: mainGame->OpenTrainingSearch(2); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 3: mainGame->OpenTrainingSearch(3); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 4: mainGame->OpenTrainingSearch(4); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 5: mainGame->OpenTrainingSearch(5); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 6: mainGame->OpenTrainingSearch(6); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 7: mainGame->OpenTrainingSearch(7); break;
+			case BUTTON_TRAINING_RULES_SEARCH_BASE + 8: mainGame->OpenTrainingSearch(8); break;
+			case BUTTON_TRAINING_SEARCH_GO: mainGame->RunTrainingSearch(); break;
+			case BUTTON_TRAINING_SEARCH_OK: mainGame->ApplyTrainingSearch(); break;
+			case BUTTON_TRAINING_SEARCH_CANCEL:
+				mainGame->wTrainingSearch->setVisible(false);
+				mainGame->wTrainingRules->setVisible(true);
+				break;
 			case BUTTON_TRAINING_CANCEL: {
 				mainGame->HideElement(mainGame->wTrainingSetup);
 				mainGame->ShowElement(mainGame->wMainMenu);

@@ -983,7 +983,8 @@ bool Game::Initialize() {
 		wTrainingRules->setVisible(false);
 		env->addStaticText(L"起手卡", irr::core::rect<irr::s32>(20, 30, 250, 50), false, true, wTrainingRules);
 		env->addStaticText(L"行为", irr::core::rect<irr::s32>(260, 30, 470, 50), false, true, wTrainingRules);
-		env->addStaticText(L"目标卡（卡组）", irr::core::rect<irr::s32>(480, 30, 730, 50), false, true, wTrainingRules);
+		env->addStaticText(L"目标卡", irr::core::rect<irr::s32>(480, 30, 680, 50), false, true, wTrainingRules);
+		env->addStaticText(L"搜索", irr::core::rect<irr::s32>(685, 30, 730, 50), false, true, wTrainingRules);
 		env->addStaticText(L"效果", irr::core::rect<irr::s32>(740, 30, 800, 50), false, true, wTrainingRules);
 		env->addStaticText(L"文本", irr::core::rect<irr::s32>(810, 30, 900, 50), false, true, wTrainingRules);
 		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
@@ -1001,8 +1002,10 @@ bool Game::Initialize() {
 			cbTrainingRuleBehavior[i]->addItem(L"指定怪兽召唤/特殊召唤时");
 			cbTrainingRuleBehavior[i]->addItem(L"指定卡效果发动时");
 			cbTrainingRuleBehavior[i]->setSelected(0);
-			cbTrainingRuleTarget[i] = env->addComboBox(irr::core::rect<irr::s32>(480, y, 730, y + 24), wTrainingRules);
+			cbTrainingRuleTarget[i] = env->addComboBox(irr::core::rect<irr::s32>(480, y, 680, y + 24), wTrainingRules);
 			cbTrainingRuleTarget[i]->setMaxSelectionRows(15);
+			env->addButton(irr::core::rect<irr::s32>(685, y, 730, y + 24), wTrainingRules,
+				BUTTON_TRAINING_RULES_SEARCH_BASE + i, L"搜索");
 			cbTrainingRuleEffect[i] = env->addComboBox(irr::core::rect<irr::s32>(740, y, 800, y + 24), wTrainingRules);
 			cbTrainingRuleEffect[i]->addItem(L"#1");
 			cbTrainingRuleEffect[i]->addItem(L"#2");
@@ -1013,10 +1016,26 @@ bool Game::Initialize() {
 		}
 		chkTrainingFillHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 365, 300, 387),
 			wTrainingRules, -1, L"对手起手补满至 5 张");
-		env->addStaticText(L"最多勾选 5 张；目标卡来自当前玩家卡组；条件不合法时忽略。",
+		env->addStaticText(L"最多勾选 5 张；目标卡可直接选择当前卡组，或用“搜索”从全卡库选择；条件不合法时忽略。",
 			irr::core::rect<irr::s32>(310, 363, rw - 20, 390), false, true, wTrainingRules);
 		env->addButton(irr::core::rect<irr::s32>(rw - 230, rh - 40, rw - 120, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_OK, L"确定");
 		env->addButton(irr::core::rect<irr::s32>(rw - 110, rh - 40, rw - 20, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_CANCEL, L"取消");
+	}
+	{
+		const int sw = 620;
+		const int sh = 420;
+		const int sx = std::max(0, ((int)screen_size.Width - sw) / 2);
+		const int sy = std::max(0, ((int)screen_size.Height - sh) / 2);
+		wTrainingSearch = env->addWindow(irr::core::rect<irr::s32>(sx, sy, sx + sw, sy + sh), false, L"搜索目标卡");
+		wTrainingSearch->getCloseButton()->setVisible(false);
+		wTrainingSearch->setVisible(false);
+		ebTrainingSearch = env->addEditBox(L"", irr::core::rect<irr::s32>(20, 30, 480, 55), true, wTrainingSearch);
+		env->addButton(irr::core::rect<irr::s32>(490, 30, 590, 55), wTrainingSearch, BUTTON_TRAINING_SEARCH_GO, L"搜索");
+		lstTrainingSearch = env->addListBox(irr::core::rect<irr::s32>(20, 65, 590, 335), wTrainingSearch, -1, true);
+		lstTrainingSearch->setItemHeight(18);
+		stTrainingSearchStatus = env->addStaticText(L"", irr::core::rect<irr::s32>(20, 340, 590, 360), false, true, wTrainingSearch);
+		env->addButton(irr::core::rect<irr::s32>(sw - 230, sh - 40, sw - 120, sh - 15), wTrainingSearch, BUTTON_TRAINING_SEARCH_OK, L"确定");
+		env->addButton(irr::core::rect<irr::s32>(sw - 110, sh - 40, sw - 20, sh - 15), wTrainingSearch, BUTTON_TRAINING_SEARCH_CANCEL, L"取消");
 	}
 	RefreshTrainingDecks();
 	//replay save
@@ -1710,6 +1729,90 @@ void Game::ShowTrainingRuleText(int index) {
 		return;
 	}
 	env->addMessageBox(L"卡片效果", text);
+}
+void Game::OpenTrainingSearch(int index) {
+	if(index < 0 || index >= TRAINING_HAND_CHECKBOX_COUNT)
+		return;
+	training_search_row = index;
+	training_search_codes.clear();
+	lstTrainingSearch->clear();
+	const int target_index = cbTrainingRuleTarget[index]->getSelected();
+	if(target_index >= 0 && target_index < (int)training_target_codes.size()) {
+		const wchar_t* name = dataManager.GetName(training_target_codes[target_index]);
+		ebTrainingSearch->setText(name ? name : L"");
+	} else {
+		ebTrainingSearch->setText(L"");
+	}
+	wTrainingRules->setVisible(false);
+	wTrainingSearch->setVisible(true);
+	int screen_w = (int)device->getVideoDriver()->getScreenSize().Width;
+	int screen_h = (int)device->getVideoDriver()->getScreenSize().Height;
+#ifdef _WIN32
+	RECT client_rect{};
+	if(hWnd && GetClientRect(hWnd, &client_rect)) {
+		screen_w = client_rect.right;
+		screen_h = client_rect.bottom;
+	}
+#endif
+	const auto r = wTrainingSearch->getRelativePosition();
+	const int w = r.getWidth();
+	const int h = r.getHeight();
+	const int x = std::max(0, (screen_w - w) / 2);
+	const int y = std::max(0, (screen_h - h) / 2);
+	wTrainingSearch->setRelativePosition(irr::core::rect<irr::s32>(x, y, x + w, y + h));
+	wTrainingSearch->getParent()->bringToFront(wTrainingSearch);
+}
+void Game::RunTrainingSearch() {
+	training_search_codes.clear();
+	lstTrainingSearch->clear();
+	const wchar_t* query = ebTrainingSearch->getText();
+	if(!query || !*query)
+		return;
+	int found = 0;
+	for(const auto& entry : dataManager.GetDataTable()) {
+		const wchar_t* name = dataManager.GetName(entry.first);
+		if(!name || !*name)
+			continue;
+		if(!DataManager::CardNameContains(name, query))
+			continue;
+		training_search_codes.push_back(entry.first);
+		lstTrainingSearch->addItem(name);
+		if(++found >= 200)
+			break;
+	}
+	if(found == 0)
+		lstTrainingSearch->addItem(L"未找到相关卡片");
+	else
+		lstTrainingSearch->setSelected(0);
+	{
+		wchar_t status[64]{};
+		myswprintf(status, L"找到 %d 张卡片", found);
+		stTrainingSearchStatus->setText(status);
+	}
+}
+void Game::ApplyTrainingSearch() {
+	const int selected = lstTrainingSearch->getSelected();
+	if(selected < 0 || selected >= (int)training_search_codes.size())
+		return;
+	const uint32_t code = training_search_codes[selected];
+	auto it = std::find(training_target_codes.begin(), training_target_codes.end(), code);
+	int target_index = 0;
+	if(it == training_target_codes.end()) {
+		training_target_codes.push_back(code);
+		target_index = (int)training_target_codes.size() - 1;
+		const wchar_t* name = dataManager.GetName(code);
+		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+			wchar_t item[128]{};
+			myswprintf(item, L"%ls", name && *name ? name : L"未知");
+			cbTrainingRuleTarget[i]->addItem(item);
+		}
+	} else {
+		target_index = (int)(it - training_target_codes.begin());
+	}
+	if(training_search_row >= 0 && training_search_row < TRAINING_HAND_CHECKBOX_COUNT)
+		cbTrainingRuleTarget[training_search_row]->setSelected(target_index);
+	wTrainingSearch->setVisible(false);
+	wTrainingRules->setVisible(true);
 }
 void Game::EditTrainingDeck() {
 	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;

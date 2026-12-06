@@ -200,6 +200,9 @@ public:
 	bool BuildOpponentHand(std::vector<uint32_t>& codes, int count);
 	void OnTrainingHandToggled(int index);
 	void CancelTrainingRules();
+	void OpenTrainingSearch(int index);
+	void RunTrainingSearch();
+	void ApplyTrainingSearch();
 	void OpenTrainingRules();
 	void ApplyTrainingRules();
 	void ShowTrainingRuleText(int index);
@@ -535,6 +538,12 @@ public:
 	irr::gui::IGUIComboBox* cbTrainingRuleBehavior[9]{};
 	irr::gui::IGUIComboBox* cbTrainingRuleTarget[9]{};
 	irr::gui::IGUIComboBox* cbTrainingRuleEffect[9]{};
+	irr::gui::IGUIWindow* wTrainingSearch{};
+	irr::gui::IGUIEditBox* ebTrainingSearch{};
+	irr::gui::IGUIListBox* lstTrainingSearch{};
+	irr::gui::IGUIStaticText* stTrainingSearchStatus{};
+	std::vector<uint32_t> training_search_codes;
+	int training_search_row = -1;
 	irr::gui::IGUIButton* btnTrainingRules{};
 	TrainingHandRule hand_rules[9];
 	bool training_hand_snapshot[9]{};
@@ -870,6 +879,10 @@ extern Game* mainGame;
 #define BUTTON_TRAINING_RULES_OK	405
 #define BUTTON_TRAINING_RULES_CANCEL	406
 #define BUTTON_TRAINING_RULES_TEXT_BASE	407
+#define BUTTON_TRAINING_RULES_SEARCH_BASE	416
+#define BUTTON_TRAINING_SEARCH_GO	425
+#define BUTTON_TRAINING_SEARCH_OK	426
+#define BUTTON_TRAINING_SEARCH_CANCEL	427
 #define BUTTON_CHAIN_IGNORE			264
 #define BUTTON_CHAIN_ALWAYS			265
 #define BUTTON_CHAIN_WHENAVAIL		266
