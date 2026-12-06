@@ -132,7 +132,7 @@ void SingleMode::TrainingThread() {
 	mainGame->dInfo.isSingleMode = true;
 	mainGame->dInfo.turn = 0;
 	BufferIO::CopyWideString(mainGame->ebNickName->getText(), mainGame->dInfo.hostname);
-	BufferIO::CopyCharArray(L"Training Bot", mainGame->dInfo.clientname);
+	BufferIO::CopyCharArray(L"训练对手", mainGame->dInfo.clientname);
 	mainGame->device->setEventReceiver(&mainGame->dField);
 	mainGame->gMutex.unlock();
 

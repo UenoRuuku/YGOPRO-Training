@@ -199,11 +199,11 @@ public:
 	void EditTrainingDeck();
 	bool BuildOpponentHand(std::vector<uint32_t>& codes, int count);
 	void OnTrainingHandToggled(int index);
+	void CancelTrainingRules();
 	void OpenTrainingRules();
 	void ApplyTrainingRules();
 	void ShowTrainingRuleText(int index);
 	uint32_t ResolveTrainingTarget(const wchar_t* name);
-	void ApplyTrainingDeckOrder(Deck& deck);
 	void Draw2DImageQuad(irr::video::IVideoDriver* driver, irr::video::ITexture* texture, const irr::core::recti& sourceRect,
 						 const irr::core::vector2di corner[4], bool useAlphaChannel = true, irr::video::SColor color = 0xffffffff);
 	void DrawSelectionLine(irr::video::S3DVertex* vec, bool stipple, irr::video::SColor color);
@@ -526,7 +526,6 @@ public:
 	//training
 	irr::gui::IGUIComboBox* cbTrainingPlayerDeck{};
 	irr::gui::IGUIComboBox* cbTrainingPolicy{};
-	irr::gui::IGUIComboBox* cbTrainingDeckOrder{};
 	irr::gui::IGUIEditBox* ebTrainingLP{};
 	irr::gui::IGUIEditBox* ebTrainingHand{};
 	irr::gui::IGUICheckBox* chkTrainingFixedHand{};
@@ -538,6 +537,8 @@ public:
 	irr::gui::IGUIComboBox* cbTrainingRuleEffect[9]{};
 	irr::gui::IGUIButton* btnTrainingRules{};
 	TrainingHandRule hand_rules[9];
+	bool training_hand_snapshot[9]{};
+	bool training_fill_snapshot{true};
 	std::vector<uint32_t> training_target_codes;
 	irr::gui::IGUICheckBox* chkTrainingHand[9]{};
 	irr::gui::IGUIButton* btnTrainingPreview{};

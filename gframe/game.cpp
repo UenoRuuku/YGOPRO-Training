@@ -220,7 +220,7 @@ bool Game::Initialize() {
 	lpcFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 48);
 	guiFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, gameConf.textfontsize);
 	smgr = device->getSceneManager();
-	device->setWindowCaption(L"YGOPro");
+	device->setWindowCaption(L"YGOPro 训练模式");
 	device->setResizable(true);
 	if(gameConf.window_maximized)
 		device->maximizeWindow();
@@ -234,7 +234,7 @@ bool Game::Initialize() {
 	SetWindowsIcon();
 	//main menu
 	wchar_t strbuf[256];
-	myswprintf(strbuf, L"YGOPro Training");
+	myswprintf(strbuf, L"YGOPro 训练模式");
 	wMainMenu = env->addWindow(irr::core::rect<irr::s32>(370, 200, 650, 330), false, strbuf);
 	wMainMenu->getCloseButton()->setVisible(false);
 	btnLanMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_LAN_MODE, dataManager.GetSysString(1200));
@@ -243,7 +243,7 @@ bool Game::Initialize() {
 	btnLanMode->setVisible(false);
 	btnSingleMode->setVisible(false);
 	btnReplayMode->setVisible(false);
-	btnTrainingMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_TRAINING_MODE, L"Training");
+	btnTrainingMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_TRAINING_MODE, L"训练模式");
 	btnDeckEdit = env->addButton(irr::core::rect<irr::s32>(10, 65, 270, 95), wMainMenu, BUTTON_DECK_EDIT, dataManager.GetSysString(1204));
 	btnModeExit = env->addButton(irr::core::rect<irr::s32>(10, 100, 270, 130), wMainMenu, BUTTON_MODE_EXIT, dataManager.GetSysString(1210));
 	//lan mode
@@ -939,109 +939,84 @@ bool Game::Initialize() {
 	//training setup window
 	const auto screen_size = device->getVideoDriver()->getScreenSize();
 	int tw = std::min(900, (int)screen_size.Width - 80);
-	int th = std::min(540, (int)screen_size.Height - 80);
+	int th = std::min(300, (int)screen_size.Height - 80);
 	if(tw < 700)
 		tw = (int)screen_size.Width - 40;
-	if(th < 500)
+	if(th < 280)
 		th = (int)screen_size.Height - 40;
 	const int tx = ((int)screen_size.Width - tw) / 2;
 	const int ty = ((int)screen_size.Height - th) / 2;
-	wTrainingSetup = env->addWindow(irr::core::rect<irr::s32>(tx, ty, tx + tw, ty + th), false, L"Training");
+	wTrainingSetup = env->addWindow(irr::core::rect<irr::s32>(tx, ty, tx + tw, ty + th), false, L"训练设置");
 	wTrainingSetup->getCloseButton()->setVisible(false);
 	wTrainingSetup->setVisible(false);
-	env->addStaticText(L"Your deck", irr::core::rect<irr::s32>(20, 30, 150, 50), false, true, wTrainingSetup);
+	env->addStaticText(L"我的卡组", irr::core::rect<irr::s32>(20, 30, 150, 50), false, true, wTrainingSetup);
 	cbTrainingPlayerDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 25, tw - 160, 50), wTrainingSetup);
 	cbTrainingPlayerDeck->setMaxSelectionRows(10);
-	btnTrainingEditDeck = env->addButton(irr::core::rect<irr::s32>(tw - 150, 25, tw - 20, 50), wTrainingSetup, BUTTON_TRAINING_EDIT_DECK, L"Edit");
-	env->addStaticText(L"Deck order", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup);
-	cbTrainingDeckOrder = env->addComboBox(irr::core::rect<irr::s32>(160, 60, 420, 85), wTrainingSetup);
-	cbTrainingDeckOrder->addItem(L"As saved");
-	cbTrainingDeckOrder->addItem(L"Name");
-	cbTrainingDeckOrder->addItem(L"Level");
-	cbTrainingDeckOrder->addItem(L"ATK");
-	cbTrainingDeckOrder->addItem(L"Code");
-	cbTrainingDeckOrder->setSelected(0);
-	env->addStaticText(L"Opponent deck", irr::core::rect<irr::s32>(20, 100, 150, 120), false, true, wTrainingSetup);
+	btnTrainingEditDeck = env->addButton(irr::core::rect<irr::s32>(tw - 150, 25, tw - 20, 50), wTrainingSetup, BUTTON_TRAINING_EDIT_DECK, L"编辑");
+	env->addStaticText(L"对手卡组", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup);
 	{
 		wchar_t deckdesc[256]{};
 		const wchar_t* be_name = dataManager.GetName(89631139);
-		myswprintf(deckdesc, L"%ls x40 (auto)", be_name && *be_name ? be_name : L"Blue-Eyes White Dragon");
-		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 100, tw - 20, 120), false, true, wTrainingSetup);
+		myswprintf(deckdesc, L"%ls x40（自动）", be_name && *be_name ? be_name : L"青眼白龙");
+		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 65, tw - 20, 85), false, true, wTrainingSetup);
 	}
-	env->addStaticText(L"Opponent hand (max 5)", irr::core::rect<irr::s32>(20, 135, 300, 155), false, true, wTrainingSetup);
-	{
-		const int colw = (tw - 60) / 2;
-		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
-			const int col = i % 2;
-			const int row = i / 2;
-			const int x = 20 + col * (colw + 20);
-			const int y = 160 + row * 26;
-			wchar_t label[128]{};
-			const wchar_t* card_name = dataManager.GetName(kTrainingHandCards[i]);
-			if(i >= 3 && i <= 5)
-				myswprintf(label, L"%ls %c", card_name && *card_name ? card_name : L"Unknown", (wchar_t)(L'A' + (i - 3)));
-			else
-				myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"Unknown");
-			chkTrainingHand[i] = env->addCheckBox(false, irr::core::rect<irr::s32>(x, y, x + colw, y + 22),
-				wTrainingSetup, TRAINING_HAND_CHECKBOX_BASE + i, label);
-		}
-	}
-	env->addStaticText(L"Each card copy can use its own rule. Open Rules to configure.", irr::core::rect<irr::s32>(20, 295, 460, 315), false, true, wTrainingSetup);
-	chkTrainingFillHand = env->addCheckBox(true, irr::core::rect<irr::s32>(480, 293, 800, 315), wTrainingSetup, -1, L"Fill opponent hand to 5");
-	env->addStaticText(L"LP", irr::core::rect<irr::s32>(20, 330, 60, 350), false, true, wTrainingSetup);
-	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(70, 325, 190, 350), true, wTrainingSetup);
-	env->addStaticText(L"Hand", irr::core::rect<irr::s32>(230, 330, 280, 350), false, true, wTrainingSetup);
-	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(290, 325, 390, 350), true, wTrainingSetup);
-	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 365, 340, 387), wTrainingSetup, -1, L"Fixed opening hand (deck order)");
-	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 360, 460, 385), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"Preview");
-	btnTrainingRules = env->addButton(irr::core::rect<irr::s32>(20, 400, 160, 425), wTrainingSetup, BUTTON_TRAINING_RULES, L"Rules...");
-	env->addStaticText(L"Select up to five hand cards. Rules decide when each copy activates; if the target/effect is not legal, the rule is ignored.",
-		irr::core::rect<irr::s32>(180, 398, tw - 20, th - 70), false, true, wTrainingSetup);
-	stTrainingRuleSummary = env->addStaticText(L"Rules: all selected cards use Legal.",
-		irr::core::rect<irr::s32>(20, 468, tw - 230, 488), false, true, wTrainingSetup);
-	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"Start");
-	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"Back");
+	env->addStaticText(L"初始LP", irr::core::rect<irr::s32>(20, 100, 80, 120), false, true, wTrainingSetup);
+	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(85, 95, 200, 120), true, wTrainingSetup);
+	env->addStaticText(L"起手张数", irr::core::rect<irr::s32>(230, 100, 310, 120), false, true, wTrainingSetup);
+	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(315, 95, 400, 120), true, wTrainingSetup);
+	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 135, 340, 157), wTrainingSetup, -1, L"固定起手（按卡组顺序）");
+	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 130, 460, 155), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"预览起手");
+	btnTrainingRules = env->addButton(irr::core::rect<irr::s32>(20, 170, 160, 195), wTrainingSetup, BUTTON_TRAINING_RULES, L"行为配置...");
+	stTrainingRuleSummary = env->addStaticText(L"行为：未配置（默认合法时发动）",
+		irr::core::rect<irr::s32>(170, 170, tw - 20, 195), false, true, wTrainingSetup);
+	env->addStaticText(L"在“行为配置”里勾选对手起手卡，并为每张卡设置发动条件。",
+		irr::core::rect<irr::s32>(20, 210, tw - 20, 235), false, true, wTrainingSetup);
+	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"开始");
+	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"返回");
 	{
 		const int rw = 1000;
-		const int rh = 440;
+		const int rh = 460;
 		const int rx = std::max(0, ((int)screen_size.Width - rw) / 2);
 		const int ry = std::max(0, ((int)screen_size.Height - rh) / 2);
-		wTrainingRules = env->addWindow(irr::core::rect<irr::s32>(rx, ry, rx + rw, ry + rh), false, L"Hand rules");
+		wTrainingRules = env->addWindow(irr::core::rect<irr::s32>(rx, ry, rx + rw, ry + rh), false, L"对手行为配置");
 		wTrainingRules->getCloseButton()->setVisible(false);
 		wTrainingRules->setVisible(false);
-		env->addStaticText(L"Card", irr::core::rect<irr::s32>(20, 30, 270, 50), false, true, wTrainingRules);
-		env->addStaticText(L"Behavior", irr::core::rect<irr::s32>(280, 30, 500, 50), false, true, wTrainingRules);
-		env->addStaticText(L"Target card (deck)", irr::core::rect<irr::s32>(510, 30, 760, 50), false, true, wTrainingRules);
-		env->addStaticText(L"Effect", irr::core::rect<irr::s32>(770, 30, 830, 50), false, true, wTrainingRules);
-		env->addStaticText(L"Text", irr::core::rect<irr::s32>(840, 30, 920, 50), false, true, wTrainingRules);
+		env->addStaticText(L"起手卡", irr::core::rect<irr::s32>(20, 30, 250, 50), false, true, wTrainingRules);
+		env->addStaticText(L"行为", irr::core::rect<irr::s32>(260, 30, 470, 50), false, true, wTrainingRules);
+		env->addStaticText(L"目标卡（卡组）", irr::core::rect<irr::s32>(480, 30, 730, 50), false, true, wTrainingRules);
+		env->addStaticText(L"效果", irr::core::rect<irr::s32>(740, 30, 800, 50), false, true, wTrainingRules);
+		env->addStaticText(L"文本", irr::core::rect<irr::s32>(810, 30, 900, 50), false, true, wTrainingRules);
 		for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
 			const int y = 60 + i * 34;
 			wchar_t label[128]{};
 			const wchar_t* card_name = dataManager.GetName(kTrainingHandCards[i]);
 			if(i >= 3 && i <= 5)
-				myswprintf(label, L"%ls %c", card_name && *card_name ? card_name : L"Unknown", (wchar_t)(L'A' + (i - 3)));
+				myswprintf(label, L"%ls %c", card_name && *card_name ? card_name : L"未知", (wchar_t)(L'A' + (i - 3)));
 			else
-				myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"Unknown");
-			env->addStaticText(label, irr::core::rect<irr::s32>(20, y, 270, y + 24), false, true, wTrainingRules);
-			cbTrainingRuleBehavior[i] = env->addComboBox(irr::core::rect<irr::s32>(280, y, 500, y + 24), wTrainingRules);
-			cbTrainingRuleBehavior[i]->addItem(L"Legal");
-			cbTrainingRuleBehavior[i]->addItem(L"On monster Summon/SP");
-			cbTrainingRuleBehavior[i]->addItem(L"On card effect");
+				myswprintf(label, L"%ls", card_name && *card_name ? card_name : L"未知");
+			chkTrainingHand[i] = env->addCheckBox(false, irr::core::rect<irr::s32>(20, y, 250, y + 24),
+				wTrainingRules, TRAINING_HAND_CHECKBOX_BASE + i, label);
+			cbTrainingRuleBehavior[i] = env->addComboBox(irr::core::rect<irr::s32>(260, y, 470, y + 24), wTrainingRules);
+			cbTrainingRuleBehavior[i]->addItem(L"合法时立即发动");
+			cbTrainingRuleBehavior[i]->addItem(L"指定怪兽召唤/特殊召唤时");
+			cbTrainingRuleBehavior[i]->addItem(L"指定卡效果发动时");
 			cbTrainingRuleBehavior[i]->setSelected(0);
-			cbTrainingRuleTarget[i] = env->addComboBox(irr::core::rect<irr::s32>(510, y, 760, y + 24), wTrainingRules);
+			cbTrainingRuleTarget[i] = env->addComboBox(irr::core::rect<irr::s32>(480, y, 730, y + 24), wTrainingRules);
 			cbTrainingRuleTarget[i]->setMaxSelectionRows(15);
-			cbTrainingRuleEffect[i] = env->addComboBox(irr::core::rect<irr::s32>(770, y, 830, y + 24), wTrainingRules);
+			cbTrainingRuleEffect[i] = env->addComboBox(irr::core::rect<irr::s32>(740, y, 800, y + 24), wTrainingRules);
 			cbTrainingRuleEffect[i]->addItem(L"#1");
 			cbTrainingRuleEffect[i]->addItem(L"#2");
 			cbTrainingRuleEffect[i]->addItem(L"#3");
 			cbTrainingRuleEffect[i]->setSelected(0);
-			env->addButton(irr::core::rect<irr::s32>(840, y, 920, y + 24), wTrainingRules,
-				BUTTON_TRAINING_RULES_TEXT_BASE + i, L"Text");
+			env->addButton(irr::core::rect<irr::s32>(810, y, 900, y + 24), wTrainingRules,
+				BUTTON_TRAINING_RULES_TEXT_BASE + i, L"效果文本");
 		}
-		env->addStaticText(L"Effect # selects the listed text effect; if the target or effect is not legal, the rule is ignored.",
-			irr::core::rect<irr::s32>(20, 370, rw - 20, 390), false, true, wTrainingRules);
-		env->addButton(irr::core::rect<irr::s32>(rw - 230, rh - 40, rw - 120, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_OK, L"OK");
-		env->addButton(irr::core::rect<irr::s32>(rw - 110, rh - 40, rw - 20, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_CANCEL, L"Cancel");
+		chkTrainingFillHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 365, 300, 387),
+			wTrainingRules, -1, L"对手起手补满至 5 张");
+		env->addStaticText(L"最多勾选 5 张；目标卡来自当前玩家卡组；条件不合法时忽略。",
+			irr::core::rect<irr::s32>(310, 363, rw - 20, 390), false, true, wTrainingRules);
+		env->addButton(irr::core::rect<irr::s32>(rw - 230, rh - 40, rw - 120, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_OK, L"确定");
+		env->addButton(irr::core::rect<irr::s32>(rw - 110, rh - 40, rw - 20, rh - 15), wTrainingRules, BUTTON_TRAINING_RULES_CANCEL, L"取消");
 	}
 	RefreshTrainingDecks();
 	//replay save
@@ -1558,25 +1533,6 @@ void Game::ShowTrainingSetup() {
 	RefreshTrainingDecks();
 	device->setEventReceiver(&menuHandler);
 }
-void Game::ApplyTrainingDeckOrder(Deck& deck) {
-	int order = cbTrainingDeckOrder ? cbTrainingDeckOrder->getSelected() : 0;
-	switch(order) {
-	case 1:
-		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_name);
-		break;
-	case 2:
-		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_lv);
-		break;
-	case 3:
-		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_atk);
-		break;
-	case 4:
-		std::sort(deck.main.begin(), deck.main.end(), DataManager::deck_sort_id);
-		break;
-	default:
-		break;
-	}
-}
 bool Game::BuildOpponentHand(std::vector<uint32_t>& codes, int count) {
 	codes.clear();
 	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
@@ -1584,7 +1540,7 @@ bool Game::BuildOpponentHand(std::vector<uint32_t>& codes, int count) {
 			codes.push_back(kTrainingHandCards[i]);
 	}
 	if((int)codes.size() > count) {
-		env->addMessageBox(L"Opponent hand", L"The selected hand cards exceed the configured hand size.");
+		env->addMessageBox(L"对手起手", L"勾选的起手卡超过起手张数。");
 		return false;
 	}
 	if(!chkTrainingFillHand || chkTrainingFillHand->isChecked()) {
@@ -1603,7 +1559,7 @@ void Game::OnTrainingHandToggled(int index) {
 	}
 	if(selected > 5) {
 		chkTrainingHand[index]->setChecked(false);
-		env->addMessageBox(L"Opponent hand", L"Select at most five cards.");
+		env->addMessageBox(L"对手起手", L"最多只能选择 5 张起手卡。");
 	}
 }
 uint32_t Game::ResolveTrainingTarget(const wchar_t* name) {
@@ -1622,6 +1578,9 @@ uint32_t Game::ResolveTrainingTarget(const wchar_t* name) {
 	return partial;
 }
 void Game::OpenTrainingRules() {
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i)
+		training_hand_snapshot[i] = chkTrainingHand[i] && chkTrainingHand[i]->isChecked();
+	training_fill_snapshot = chkTrainingFillHand && chkTrainingFillHand->isChecked();
 	training_target_codes.clear();
 	std::set<uint32_t> seen;
 	auto add_target = [&](uint32_t code) {
@@ -1645,7 +1604,7 @@ void Game::OpenTrainingRules() {
 		for(uint32_t code : training_target_codes) {
 			const wchar_t* name = dataManager.GetName(code);
 			wchar_t item[128]{};
-			myswprintf(item, L"%ls", name && *name ? name : L"Unknown");
+			myswprintf(item, L"%ls", name && *name ? name : L"未知");
 			cbTrainingRuleTarget[i]->addItem(item);
 		}
 		int selected = -1;
@@ -1680,6 +1639,16 @@ void Game::OpenTrainingRules() {
 	wTrainingRules->setRelativePosition(irr::core::rect<irr::s32>(x, y, x + w, y + h));
 	wTrainingRules->getParent()->bringToFront(wTrainingRules);
 }
+void Game::CancelTrainingRules() {
+	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
+		if(chkTrainingHand[i])
+			chkTrainingHand[i]->setChecked(training_hand_snapshot[i]);
+	}
+	if(chkTrainingFillHand)
+		chkTrainingFillHand->setChecked(training_fill_snapshot);
+	wTrainingRules->setVisible(false);
+	wTrainingSetup->setVisible(true);
+}
 void Game::ApplyTrainingRules() {
 	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {
 		const int behavior = cbTrainingRuleBehavior[i]->getSelected();
@@ -1688,7 +1657,7 @@ void Game::ApplyTrainingRules() {
 		if(target_index >= 0 && target_index < (int)training_target_codes.size())
 			target = training_target_codes[target_index];
 		if(behavior != 0 && target == 0) {
-			env->addMessageBox(L"Hand rules", L"Select a target card from the player deck first.");
+			env->addMessageBox(L"行为配置", L"请先从玩家卡组里选择目标卡。");
 			return;
 		}
 		hand_rules[i].behavior = behavior;
@@ -1697,7 +1666,7 @@ void Game::ApplyTrainingRules() {
 	}
 	wTrainingRules->setVisible(false);
 	wTrainingSetup->setVisible(true);
-	std::wstring summary = L"Rules: ";
+	std::wstring summary = L"行为：";
 	bool any_rule = false;
 	int shown = 0;
 	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT && shown < 3; ++i) {
@@ -1708,7 +1677,7 @@ void Game::ApplyTrainingRules() {
 		if(any_rule)
 			summary += L" | ";
 		summary += card_name ? card_name : L"?";
-		summary += hand_rules[i].behavior == 1 ? L" -> summon" : L" -> effect";
+		summary += hand_rules[i].behavior == 1 ? L" -> 召唤时" : L" -> 效果时";
 		if(target_name) {
 			summary += L" -> ";
 			summary += target_name;
@@ -1721,7 +1690,7 @@ void Game::ApplyTrainingRules() {
 		++shown;
 	}
 	if(!any_rule)
-		summary += L"all selected cards use Legal";
+		summary += L"未配置（默认合法时发动）";
 	stTrainingRuleSummary->setText(summary.c_str());
 }
 void Game::ShowTrainingRuleText(int index) {
@@ -1732,15 +1701,15 @@ void Game::ShowTrainingRuleText(int index) {
 	if(target_index >= 0 && target_index < (int)training_target_codes.size())
 		code = training_target_codes[target_index];
 	if(code == 0) {
-		env->addMessageBox(L"Card effects", L"Select a target card first.");
+		env->addMessageBox(L"卡片效果", L"请先选择目标卡。");
 		return;
 	}
 	const wchar_t* text = dataManager.GetText(code);
 	if(!text || !*text) {
-		env->addMessageBox(L"Card effects", L"No effect text found for this card.");
+		env->addMessageBox(L"卡片效果", L"没有找到这张卡的效果文本。");
 		return;
 	}
-	env->addMessageBox(L"Card effects", text);
+	env->addMessageBox(L"卡片效果", text);
 }
 void Game::EditTrainingDeck() {
 	int player_index = cbTrainingPlayerDeck ? cbTrainingPlayerDeck->getSelected() : -1;
@@ -1764,7 +1733,6 @@ bool Game::StartTrainingFromSetup() {
 	if(!deckManager.LoadCurrentDeck(player_name, false))
 		return false;
 	Deck player_deck = deckManager.current_deck;
-	ApplyTrainingDeckOrder(player_deck);
 	TrainingConfig config;
 	for(auto* card : player_deck.main)
 		config.player_main.push_back(card->code);
@@ -1802,7 +1770,7 @@ bool Game::StartTrainingFromSetup() {
 		rule.effect = (uint8_t)hand_rules[i].effect;
 		if(rule.behavior != TRAINING_BEHAVIOR_LEGAL) {
 			if(hand_rules[i].target == 0) {
-				env->addMessageBox(L"Hand rules", L"Please configure a target card for the selected rule.");
+				env->addMessageBox(L"行为配置", L"请先为这条行为选择目标卡。");
 				return false;
 			}
 			rule.target = hand_rules[i].target;
@@ -1820,11 +1788,10 @@ void Game::PreviewTrainingHands() {
 		return;
 	const wchar_t* player_name = cbTrainingPlayerDeck->getItem(player_index);
 	if(!deckManager.LoadCurrentDeck(player_name, false)) {
-		env->addMessageBox(L"Opening hand", L"Could not load the player deck.");
+		env->addMessageBox(L"起手预览", L"无法读取玩家卡组。");
 		return;
 	}
 	Deck player_deck = deckManager.current_deck;
-	ApplyTrainingDeckOrder(player_deck);
 	long hand = ebTrainingHand ? std::wcstol(ebTrainingHand->getText(), nullptr, 10) : 5;
 	if(hand < 0)
 		hand = 5;
@@ -1835,7 +1802,7 @@ void Game::PreviewTrainingHands() {
 		return;
 	std::wstring text;
 	if(!chkTrainingFixedHand || !chkTrainingFixedHand->isChecked())
-		text += L"Fixed opening hand is off; this is the deck-order preview.\n\n";
+		text += L"固定起手未开启；这里显示的是卡组顺序预览。\n\n";
 	auto append_code = [&](uint32_t code) {
 		const wchar_t* name = dataManager.GetName(code);
 		if(name && *name)
@@ -1844,9 +1811,9 @@ void Game::PreviewTrainingHands() {
 			text += std::to_wstring(code);
 	};
 	auto append_player = [&]() {
-		text += L"Player:\n";
+		text += L"玩家：\n";
 		if(player_deck.main.empty()) {
-			text += L"  (empty)\n";
+			text += L"  （空）\n";
 		} else {
 			for(size_t i = 0; i < player_deck.main.size() && (long)i < hand; ++i) {
 				text += L"  ";
@@ -1857,9 +1824,9 @@ void Game::PreviewTrainingHands() {
 		text += L"\n";
 	};
 	auto append_opponent = [&]() {
-		text += L"Opponent:\n";
+		text += L"对手：\n";
 		if(opponent_hand.empty()) {
-			text += L"  (empty)\n";
+			text += L"  （空）\n";
 		} else {
 			for(uint32_t code : opponent_hand) {
 				text += L"  ";
@@ -1871,7 +1838,7 @@ void Game::PreviewTrainingHands() {
 	};
 	append_player();
 	append_opponent();
-	env->addMessageBox(L"Opening hand", text.c_str());
+	env->addMessageBox(L"起手预览", text.c_str());
 }
 void Game::RefreshBot() {
 	if(!gameConf.enable_bot_mode)

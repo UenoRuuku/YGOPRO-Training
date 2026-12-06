@@ -388,8 +388,7 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				break;
 			}
 			case BUTTON_TRAINING_RULES_CANCEL: {
-				mainGame->wTrainingRules->setVisible(false);
-				mainGame->wTrainingSetup->setVisible(true);
+				mainGame->CancelTrainingRules();
 				break;
 			}
 			case TRAINING_HAND_CHECKBOX_BASE + 0: mainGame->OnTrainingHandToggled(0); break;
