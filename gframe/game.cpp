@@ -962,20 +962,20 @@ bool Game::Initialize() {
 	wTrainingSetup = env->addWindow(irr::core::rect<irr::s32>(tx, ty, tx + tw, ty + th), false, L"训练设置");
 	wTrainingSetup->getCloseButton()->setVisible(false);
 	wTrainingSetup->setVisible(false);
-	env->addStaticText(L"我的卡组", irr::core::rect<irr::s32>(20, 30, 150, 50), false, true, wTrainingSetup);
+	env->addStaticText(L"我的卡组", irr::core::rect<irr::s32>(20, 30, 150, 50), false, true, wTrainingSetup, UI_PLAYER_LABEL);
 	cbTrainingPlayerDeck = env->addComboBox(irr::core::rect<irr::s32>(160, 25, tw - 160, 50), wTrainingSetup);
 	cbTrainingPlayerDeck->setMaxSelectionRows(10);
 	btnTrainingEditDeck = env->addButton(irr::core::rect<irr::s32>(tw - 150, 25, tw - 20, 50), wTrainingSetup, BUTTON_TRAINING_EDIT_DECK, L"编辑");
-	env->addStaticText(L"对手卡组", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup);
+	env->addStaticText(L"对手卡组", irr::core::rect<irr::s32>(20, 65, 150, 85), false, true, wTrainingSetup, UI_OPPONENT_LABEL);
 	{
 		wchar_t deckdesc[256]{};
 		const wchar_t* be_name = dataManager.GetName(89631139);
 		myswprintf(deckdesc, L"%ls x40（自动）", be_name && *be_name ? be_name : L"青眼白龙");
-		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 65, tw - 20, 85), false, true, wTrainingSetup);
+		env->addStaticText(deckdesc, irr::core::rect<irr::s32>(160, 65, tw - 20, 85), false, true, wTrainingSetup, UI_OPPONENT_DECK);
 	}
-	env->addStaticText(L"初始LP", irr::core::rect<irr::s32>(20, 100, 80, 120), false, true, wTrainingSetup);
+	env->addStaticText(L"初始LP", irr::core::rect<irr::s32>(20, 100, 80, 120), false, true, wTrainingSetup, UI_LP_LABEL);
 	ebTrainingLP = env->addEditBox(L"8000", irr::core::rect<irr::s32>(85, 95, 200, 120), true, wTrainingSetup);
-	env->addStaticText(L"起手张数", irr::core::rect<irr::s32>(230, 100, 310, 120), false, true, wTrainingSetup);
+	env->addStaticText(L"起手张数", irr::core::rect<irr::s32>(230, 100, 310, 120), false, true, wTrainingSetup, UI_HAND_LABEL);
 	ebTrainingHand = env->addEditBox(L"5", irr::core::rect<irr::s32>(315, 95, 400, 120), true, wTrainingSetup);
 	chkTrainingFixedHand = env->addCheckBox(true, irr::core::rect<irr::s32>(20, 135, 340, 157), wTrainingSetup, -1, L"固定起手（按卡组顺序）");
 	btnTrainingPreview = env->addButton(irr::core::rect<irr::s32>(350, 130, 460, 155), wTrainingSetup, BUTTON_TRAINING_PREVIEW, L"预览起手");
@@ -983,7 +983,7 @@ bool Game::Initialize() {
 	stTrainingRuleSummary = env->addStaticText(L"行为：未配置（默认合法时发动）",
 		irr::core::rect<irr::s32>(170, 170, tw - 20, 195), false, true, wTrainingSetup);
 	env->addStaticText(L"在“行为配置”里勾选对手起手卡，并为每张卡设置发动条件。",
-		irr::core::rect<irr::s32>(20, 210, tw - 20, 235), false, true, wTrainingSetup);
+		irr::core::rect<irr::s32>(20, 210, tw - 20, 235), false, true, wTrainingSetup, UI_TRAINING_HELP);
 	btnTrainingStart = env->addButton(irr::core::rect<irr::s32>(tw - 230, th - 50, tw - 120, th - 25), wTrainingSetup, BUTTON_TRAINING_START, L"开始");
 	btnTrainingCancel = env->addButton(irr::core::rect<irr::s32>(tw - 110, th - 50, tw - 20, th - 25), wTrainingSetup, BUTTON_TRAINING_CANCEL, L"返回");
 	{
@@ -1149,7 +1149,29 @@ bool Game::Initialize() {
 		col.setAlpha(224);
 		env->getSkin()->setColor((irr::gui::EGUI_DEFAULT_COLOR)i, col);
 	}
-	window_size = driver->getScreenSize();
+	appearance = std::make_unique<UiAppearance>(env, driver);
+    appearance->BindMenu(wMainMenu, {btnTrainingMode, btnDeckEdit, btnReplayMode, btnResourceSettings, btnModeExit});
+    appearance->BindTraining(wTrainingSetup);
+    auto bindLabel = [&](int id, const irr::core::recti& rect) { appearance->AddTrainingControl(wTrainingSetup->getElementFromId(id), rect); };
+    bindLabel(UI_PLAYER_LABEL, {32,116,136,140});
+    bindLabel(UI_OPPONENT_LABEL, {32,164,136,188});
+    bindLabel(UI_OPPONENT_DECK, {146,161,668,197});
+    bindLabel(UI_LP_LABEL, {32,218,100,240});
+    bindLabel(UI_HAND_LABEL, {340,218,420,240});
+    bindLabel(UI_TRAINING_HELP, {32,370,668,412});
+    appearance->AddTrainingControl(cbTrainingPlayerDeck, {146,110,538,144});
+    appearance->AddTrainingControl(btnTrainingEditDeck, {550,110,668,144});
+    appearance->AddTrainingControl(ebTrainingLP, {108,210,250,246});
+    appearance->AddTrainingControl(ebTrainingHand, {430,210,668,246});
+    appearance->AddTrainingControl(chkTrainingFixedHand, {32,268,484,296});
+    appearance->AddTrainingControl(btnTrainingPreview, {526,262,668,298});
+    appearance->AddTrainingControl(btnTrainingRules, {32,318,182,354});
+    appearance->AddTrainingControl(stTrainingRuleSummary, {198,318,668,354});
+    appearance->AddTrainingControl(btnTrainingCancel, {430,430,538,466});
+    appearance->AddTrainingControl(btnTrainingStart, {550,430,668,466});
+    appearance->AddPrimaryButton(btnTrainingStart);
+    appearance->Apply(gameConf.minimal_ui);
+    window_size = driver->getScreenSize();
 	xScale = window_size.Width / static_cast<float>(GAME_WINDOW_WIDTH);
 	yScale = window_size.Height / static_cast<float>(GAME_WINDOW_HEIGHT);
 	gMutex.lock();
@@ -1194,6 +1216,7 @@ void Game::MainLoop() {
 		if(atkframe > 6.2832f)
 			atkframe -= 6.2832f;
 		atkdy = (float)sin(atkframe);
+		appearance->SetShellVisible(!dInfo.isStarted && !is_building);
 		driver->beginScene(true, true, irr::video::SColor(0, 0, 0, 0));
 		gMutex.lock();
 		if(dInfo.isStarted) {
@@ -1220,7 +1243,8 @@ void Game::MainLoop() {
 			DrawDeckBd();
 		} else {
 			soundManager.PlayBGM(BGM_MENU);
-			DrawBackImage(imageManager.tBackGround_menu);
+			if(appearance->Minimal()) appearance->DrawBackground();
+			else DrawBackImage(imageManager.tBackGround_menu);
 		}
 		DrawGUI();
 		DrawSpec();
@@ -1302,6 +1326,7 @@ void Game::MainLoop() {
 		SingleMode::StopPlay(true);
 	std::this_thread::sleep_for(std::chrono::milliseconds(500));
 	SaveConfig();
+	appearance.reset();
 	device->drop();
 }
 void Game::BuildProjectionMatrix(irr::core::matrix4& mProjection, irr::f32 left, irr::f32 right, irr::f32 bottom, irr::f32 top, irr::f32 znear, irr::f32 zfar) {
@@ -2025,7 +2050,9 @@ void Game::LoadConfig(const char* file) {
 	while(std::fgets(linebuf, sizeof linebuf, fp)) {
 		if (std::sscanf(linebuf, "%63s = %959s", strbuf, valbuf) != 2)
 			continue;
-		if(!std::strcmp(strbuf, "antialias")) {
+		if(!std::strcmp(strbuf, "ui_theme")) {
+            gameConf.minimal_ui = std::strcmp(valbuf, "classic") != 0;
+        } else if(!std::strcmp(strbuf, "antialias")) {
 			gameConf.antialias = std::strtol(valbuf, nullptr, 10);
 		} else if(!std::strcmp(strbuf, "use_d3d")) {
 			gameConf.use_d3d = std::strtol(valbuf, nullptr, 10) > 0;
@@ -2171,6 +2198,7 @@ void Game::SaveConfig() {
 #endif
 	std::fprintf(fp, "use_image_load_background_thread = %d\n", gameConf.use_image_load_background_thread ? 1 : 0);
 	std::fprintf(fp, "antialias = %d\n", gameConf.antialias);
+    std::fprintf(fp, "ui_theme = %s\n", gameConf.minimal_ui ? "minimal" : "classic");
 	std::fprintf(fp, "errorlog = %u\n", gameConf.enable_log);
 	BufferIO::CopyWideString(ebNickName->getText(), gameConf.nickname);
 	BufferIO::EncodeUTF8(gameConf.nickname, linebuf);
@@ -2775,6 +2803,7 @@ void Game::OnResize() {
 
 	irr::s32 barWidth = (xScale > 1) ? gameConf.textfontsize * xScale : gameConf.textfontsize;
 	env->getSkin()->setSize(irr::gui::EGDS_SCROLLBAR_SIZE, barWidth);
+    if(appearance) appearance->Layout(window_size, gameConf.textfont);
 }
 void Game::ResizeChatInputWindow() {
 	irr::s32 x = wInfos->getRelativePosition().LowerRightCorner.X + 6;

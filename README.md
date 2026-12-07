@@ -2,6 +2,10 @@
 
 A standalone human-vs-AI training client built on YGOPro (`gframe` + `ocgcore`).
 
+## Minimal Light appearance
+
+The menu and training setup now use a minimal light appearance. Switch between **Minimal Light** and **Classic** at the bottom of the main menu; the selection is saved. Duel and deck editing scenes retain their existing presentation. Editable palette files ship under `themes/minimal/`. See [appearance notes](docs/ui-appearance.md).
+
 ## v0.1.1 lightweight resource linking
 
 First launch opens a built-in resource settings panel. Select an existing original YGOPRO installation; MyCard's default location is only a suggestion. Pictures, field art and audio are read directly from that installation. Card databases, Lua scripts and expansion metadata are also read directly, including ZIP/YPK expansions. Saving the directory only writes a small path configuration. Databases load into memory at startup; scripts are read on demand and cached for the current run, including missing-script results. Restart after updating the original client to refresh loaded data. The original installation is read-only.

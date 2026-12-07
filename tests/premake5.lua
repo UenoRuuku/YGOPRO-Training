@@ -23,3 +23,15 @@ project "ResourceManagerTests"
     filter "system:windows"
         links { "opengl32", "gdi32", "winmm", "imm32" }
     filter {}
+
+project "UiAppearanceTests"
+    kind "ConsoleApp"
+    cppdialect "C++17"
+    files { "ui_appearance_tests.cpp", "../gframe/ui_appearance.cpp", "../gframe/ui_appearance.h", "../gframe/CGUITTFont.cpp" }
+    includedirs { "../irrlicht/include", FREETYPE_INCLUDE_DIR }
+    links { "irrlicht", "jpeg", "png", "zlib", "freetype" }
+    dofile("../irrlicht/defines.lua")
+    filter "system:windows"
+        defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
+        links { "opengl32", "gdi32", "winmm", "imm32" }
+    filter {}

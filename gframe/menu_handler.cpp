@@ -679,6 +679,13 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 			break;
 		}
 		case irr::gui::EGET_COMBO_BOX_CHANGED: {
+            if(id == COMBOBOX_UI_THEME && mainGame->appearance) {
+                mainGame->gameConf.minimal_ui = mainGame->appearance->Selection() == 1;
+                mainGame->appearance->Apply(mainGame->gameConf.minimal_ui);
+                mainGame->appearance->Layout(mainGame->window_size, mainGame->gameConf.textfont);
+                mainGame->SaveConfig();
+                break;
+            }
 			switch(id) {
 			case COMBOBOX_BOT_RULE: {
 				mainGame->RefreshBot();

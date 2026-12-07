@@ -66,6 +66,7 @@ def main():
         else:
             shutil.copytree(runtime / name, staging / name,
                             ignore=shutil.ignore_patterns(".git", ".github", ".gitignore", "__pycache__", "*.log"))
+    shutil.copytree(ROOT / "resource/themes", staging / "themes")
     (staging / "replay").mkdir()
     if lightweight:
         (staging / "expansions").mkdir()

@@ -13,6 +13,8 @@
 #include <mutex>
 #include <functional>
 #include <irrlicht.h>
+#include <memory>
+#include "ui_appearance.h"
 
 #ifdef _WIN32
 struct HWND__;
@@ -57,6 +59,7 @@ bool IsExtension(const char* filename, const char(&extension)[N]) {
 
 struct Config {
 	bool use_d3d{ false };
+	bool minimal_ui{ true };
 	bool use_image_scale_multi_thread{ false };
 	bool use_image_load_background_thread{ false };
 	unsigned short antialias{ 2 };
@@ -316,6 +319,7 @@ public:
 	Signal closeSignal;
 	Signal closeDoneSignal;
 	Config gameConf;
+	std::unique_ptr<UiAppearance> appearance;
 	DuelInfo dInfo;
 
 	std::list<FadingUnit> fadingList;
