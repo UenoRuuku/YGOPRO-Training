@@ -54,7 +54,7 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				break;
 			}
 			case BUTTON_RESOURCE_SETTINGS: {
-                ShowResourceSettings(false);
+                ShowResourceSettings(false,mainGame->appearance->Minimal());
                 break;
             }
 			case BUTTON_TRAINING_MODE: {
@@ -682,7 +682,7 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
             if(id == COMBOBOX_UI_THEME && mainGame->appearance) {
                 mainGame->gameConf.minimal_ui = mainGame->appearance->Selection() == 1;
                 mainGame->appearance->Apply(mainGame->gameConf.minimal_ui);
-                mainGame->appearance->Layout(mainGame->window_size, mainGame->gameConf.textfont);
+                mainGame->OnResize();
                 mainGame->SaveConfig();
                 break;
             }

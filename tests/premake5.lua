@@ -27,7 +27,7 @@ project "ResourceManagerTests"
 project "UiAppearanceTests"
     kind "ConsoleApp"
     cppdialect "C++17"
-    files { "ui_appearance_tests.cpp", "../gframe/ui_appearance.cpp", "../gframe/ui_appearance.h", "../gframe/CGUITTFont.cpp" }
+    files { "ui_appearance_tests.cpp", "../gframe/ui_appearance.cpp", "../gframe/ui_appearance.h", "../gframe/duel_view.h", "../gframe/materials.cpp", "../gframe/CGUITTFont.cpp" }
     includedirs { "../irrlicht/include", FREETYPE_INCLUDE_DIR }
     links { "irrlicht", "jpeg", "png", "zlib", "freetype" }
     dofile("../irrlicht/defines.lua")

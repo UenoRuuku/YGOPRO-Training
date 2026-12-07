@@ -4,7 +4,7 @@ A standalone human-vs-AI training client built on YGOPro (`gframe` + `ocgcore`).
 
 ## Minimal Light appearance
 
-The menu and training setup now use a minimal light appearance. Switch between **Minimal Light** and **Classic** at the bottom of the main menu; the selection is saved. Duel and deck editing scenes retain their existing presentation. Editable palette files ship under `themes/minimal/`. See [appearance notes](docs/ui-appearance.md).
+Minimal Light now covers training, deck editing, replays, resource settings and in-duel dialogs. Duels use an orthographic top-down board with flat hands, projected status labels and matching mouse hit testing. Switch to **Classic** at the bottom of the main menu to restore the original appearance and perspective board; the selection is saved. Editable palette files ship under `themes/minimal/`. See [appearance notes](docs/ui-appearance.md).
 
 ## v0.1.1 lightweight resource linking
 

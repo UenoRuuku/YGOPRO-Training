@@ -1,3 +1,4 @@
+#include "duel_view.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -298,7 +299,8 @@ void Game::DrawBackGround() {
 	driver->setTransform(irr::video::ETS_WORLD, irr::core::IdentityMatrix);
 	bool drawField = false;
 	int rule = (dInfo.duel_rule >= 4) ? 1 : 0;
-	if(gameConf.draw_field_spell) {
+	const bool minimal=appearance && appearance->Minimal();
+    if(!minimal && gameConf.draw_field_spell) {
 		int fieldcode1 = -1;
 		int fieldcode2 = -1;
 		if(dField.szone[0][5] && dField.szone[0][5]->position & POS_FACEUP)
@@ -331,9 +333,12 @@ void Game::DrawBackGround() {
 			}
 		}
 	}
-	matManager.mTexture.setTexture(0, drawField ? imageManager.tFieldTransparent[rule] : imageManager.tField[rule]);
-	driver->setMaterial(matManager.mTexture);
-	driver->drawVertexPrimitiveList(matManager.vField, 4, matManager.iRectangle, 2);
+    if(minimal) DrawMinimalBoard();
+    else {
+        matManager.mTexture.setTexture(0,drawField?imageManager.tFieldTransparent[rule]:imageManager.tField[rule]);
+        driver->setMaterial(matManager.mTexture);
+        driver->drawVertexPrimitiveList(matManager.vField,4,matManager.iRectangle,2);
+    }
 	//select field
 	driver->setMaterial(matManager.mOutLine);
 	if(dInfo.curMsg == MSG_SELECT_PLACE || dInfo.curMsg == MSG_SELECT_DISFIELD || dInfo.curMsg == MSG_HINT) {
@@ -426,6 +431,85 @@ void Game::DrawBackGround() {
 		driver->setMaterial(matManager.mSelField);
 		driver->drawVertexPrimitiveList(vertex, 4, matManager.iRectangle, 2);
 	}
+}
+void Game::DrawMinimalBoard() {
+    const auto& p=appearance->Palette();DuelView view(window_size);
+    auto rect=[&](irr::core::vector3df a,irr::core::vector3df b) {
+        auto x=view.Project(a),y=view.Project(b);
+        return Resize((int)std::min(x.X,y.X),(int)std::min(x.Y,y.Y),(int)std::max(x.X,y.X),(int)std::max(x.Y,y.Y));
+    };
+    appearance->DrawPanel(rect({-1,-4.05f,0},{8.9f,4.05f,0}),true);
+    int rule=dInfo.duel_rule>=4?1:0;
+    auto zone=[&](irr::video::S3DVertex* vertices,const wchar_t* label) {
+        auto r=rect(vertices[0].Pos,vertices[3].Pos);r.UpperLeftCorner+=irr::core::vector2di(2,2);r.LowerRightCorner-=irr::core::vector2di(2,2);
+        appearance->DrawPanel(r);
+        textFont->drawUstring(label,r,p.muted,true,true,&r);
+    };
+    for(int player=0;player<2;++player) {
+        for(int i=0;i<5;++i) {zone(matManager.vFieldMzone[player][i],L"M");zone(matManager.vFieldSzone[player][i][rule],L"S");}
+        zone(matManager.vFieldDeck[player],L"DECK");zone(matManager.vFieldExtra[player],L"EX");
+        zone(matManager.vFieldGrave[player][rule],L"GY");zone(matManager.vFieldRemove[player][rule],L"BAN");
+        zone(matManager.vFieldSzone[player][5][rule],L"F");
+        if(rule==0) for(int i=6;i<8;++i) zone(matManager.vFieldSzone[player][i][rule],L"P");
+    }
+    if(rule) {zone(matManager.vFieldMzone[0][5],L"EX M");zone(matManager.vFieldMzone[0][6],L"EX M");}
+}
+void Game::DrawMinimalDuelHud() {
+    const auto& p=appearance->Palette();DuelView view(window_size);
+    bool localTurn=(dInfo.turn%2 && dInfo.isFirst)||(!(dInfo.turn%2)&&!dInfo.isFirst);
+    for(int player=0;player<2;++player) {
+        int x=player?706:316;
+        appearance->DrawPanel(Resize(x,8,x+300,62),true);
+        driver->draw2DRectangle(localTurn==(player==0)?p.accent:p.border,Resize(x+12,18,x+15,49));
+        const wchar_t* name=player?(dInfo.isTag&&dInfo.tag_player[1]?dInfo.clientname_tag:dInfo.clientname):(dInfo.isTag&&dInfo.tag_player[0]?dInfo.hostname_tag:dInfo.hostname);
+        if(!gameConf.hide_player_name) textFont->drawUstring(name,Resize(x+24,15,x+208,35),p.muted,false,false);
+        numFont->drawUstring(dInfo.strLP[player],Resize(x+208,18,x+288,40),p.text,true,false);
+        int width=(int)(264.f*std::max(0,std::min(dInfo.lp[player],std::max(1,dInfo.start_lp)))/std::max(1,dInfo.start_lp));
+        driver->draw2DRectangle(p.surface,Resize(x+24,47,x+288,51));
+        driver->draw2DRectangle(p.accent,Resize(x+24,47,x+24+width,51));
+        if(!dInfo.isReplay && dInfo.player_type<7 && dInfo.time_limit) {
+            int remaining=std::max(0,std::min((int)dInfo.time_left[player],(int)dInfo.time_limit));
+            driver->draw2DRectangle(p.border,Resize(x+24,55,x+24+264*remaining/dInfo.time_limit,57));
+        }
+    }
+    textFont->drawUstring(dataManager.GetNumString(dInfo.turn),Resize(624,19,698,44),p.text,true,true);
+    auto label=[&](const wchar_t* value,irr::core::vector3df world,int width=64) {
+        width=std::max(16,(int)(width*(view.Project({1,0,0}).X-view.Project({0,0,0}).X)/49.54f));
+        auto at=view.Project(world);auto r=Resize((int)at.X-width/2,(int)at.Y-7,(int)at.X+width/2,(int)at.Y+8);
+        driver->draw2DRectangle(p.panel,r);adFont->drawUstring(value,r,p.text,true,true,&r);
+    };
+    int rule=dInfo.duel_rule>=4?1:0;
+    for(int player=0;player<2;++player) {
+        for(auto* card:dField.mzone[player]) if(card && card->code && (player==0 || (card->position&POS_FACEUP))) {
+            wchar_t values[64];
+            if(card->type&TYPE_LINK) myswprintf(values,L"%ls / L%ls",card->atkstring,card->linkstring);
+            else myswprintf(values,L"%ls / %ls",card->atkstring,card->defstring);
+            label(values,card->curPos+irr::core::vector3df(0,.55f,0),58);
+            if(!(card->type&TYPE_LINK)) label(card->lvstring,card->curPos+irr::core::vector3df(-.21f,-.46f,0),24);
+        }
+        auto count=[&](size_t size,irr::video::S3DVertex* zone,int pendulum=-1) {
+            if(!size) return;
+            auto center=(zone[0].Pos+zone[3].Pos)*.5f;center.Y+=.62f;
+            wchar_t value[40];if(pendulum>=0) myswprintf(value,L"%d (%d)",(int)size,pendulum);else myswprintf(value,L"%d",(int)size);
+            label(value,center,48);
+        };
+        count(dField.deck[player].size(),matManager.vFieldDeck[player]);
+        count(dField.extra[player].size(),matManager.vFieldExtra[player],dField.extra_p_count[player]);
+        count(dField.grave[player].size(),matManager.vFieldGrave[player][rule]);
+        count(dField.remove[player].size(),matManager.vFieldRemove[player][rule]);
+        for(int i=0;i<8;++i) {
+            auto* card=dField.szone[player][i];
+            bool pendulumSlot=rule?(i==0||i==4):(i==6||i==7);
+            if(card && pendulumSlot && (card->type&TYPE_PENDULUM) && (card->position&POS_FACEUP) && !card->equipTarget) {
+                wchar_t value[32];myswprintf(value,L"%ls / %ls",card->lscstring,card->rscstring);
+                label(value,card->curPos+irr::core::vector3df(0,.55f,0),48);
+            }
+        }
+    }
+    if(lpcstring.size()) {
+        auto at=view.Project({3.95f,lpplayer? -2.5f:2.5f,0});
+        DrawShadowText(lpcFont,lpcstring,Resize((int)at.X-200,(int)at.Y-30,(int)at.X+200,(int)at.Y+30),Resize(0,0,0,0),lpccolor,0,true,true);
+    }
 }
 void Game::DrawLinkedZones(ClientCard* pcard) {
 	auto mark = pcard->link_marker;
@@ -628,7 +712,15 @@ void Game::DrawShadowText(irr::gui::CGUITTFont* font, const T& text, const irr::
 			irr::video::SColor color, irr::video::SColor shadowcolor, bool hcenter, bool vcenter, const irr::core::rect<irr::s32>* clip) {
 	irr::core::rect<irr::s32> shadowposition = irr::core::recti(position.UpperLeftCorner.X - padding.UpperLeftCorner.X, position.UpperLeftCorner.Y - padding.UpperLeftCorner.Y, 
 										   position.LowerRightCorner.X - padding.LowerRightCorner.X, position.LowerRightCorner.Y - padding.LowerRightCorner.Y);
-	font->drawUstring(text, shadowposition, shadowcolor, hcenter, vcenter, clip);
+    if(mainGame->appearance && mainGame->appearance->Minimal()) {
+        const auto& p=mainGame->appearance->Palette();
+        switch(color.color & 0x00ffffff) {
+        case 0xffffff: color=irr::video::SColor(color.getAlpha(),p.text.getRed(),p.text.getGreen(),p.text.getBlue());break;
+        case 0xffff00: color=irr::video::SColor(color.getAlpha(),0,116,72);break;
+        case 0x99ffff: color=irr::video::SColor(color.getAlpha(),0,105,160);break;
+        case 0xff2090: case 0xff80ff: color=irr::video::SColor(color.getAlpha(),175,43,93);break;
+        }
+    } else font->drawUstring(text, shadowposition, shadowcolor, hcenter, vcenter, clip);
 	font->drawUstring(text, position, color, hcenter, vcenter, clip);
 }
 void Game::DrawMisc() {
@@ -730,6 +822,10 @@ void Game::DrawMisc() {
 		DrawSelectionLine(btnCancelOrFinish, 2, 0xffffff00);
 	if(btnLeaveGame->isVisible() && dField.tag_teammate_surrender)
 		DrawSelectionLine(btnLeaveGame, 2, 0xffffff00);
+    if(appearance && appearance->Minimal()) {
+        if(lpframe) {dInfo.lp[lpplayer]-=lpd;myswprintf(dInfo.strLP[lpplayer],L"%d",dInfo.lp[lpplayer]);lpccolor-=0x19000000;--lpframe;}
+        DrawMinimalDuelHud();return;
+    }
 	//lp bar
 	if((dInfo.turn % 2 && dInfo.isFirst) || (!(dInfo.turn % 2) && !dInfo.isFirst)) {
 		driver->draw2DRectangle(0xa0000000, Resize(327, 8, 630, 51));
@@ -1231,6 +1327,7 @@ void Game::DrawBackImage(irr::video::ITexture* texture) {
 	driver->draw2DImage(texture, Resize(0, 0, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT), irr::core::recti(0, 0, texture->getOriginalSize().Width, texture->getOriginalSize().Height));
 }
 void Game::ShowElement(irr::gui::IGUIElement * win, int autoframe) {
+    if(appearance) appearance->LayoutDialog(win,window_size);
 	FadingUnit fu;
 	fu.fadingSize = win->getRelativePosition();
 	for(auto fit = fadingList.begin(); fit != fadingList.end(); ++fit)
@@ -1381,14 +1478,17 @@ void Game::DrawThumb(const CardDataC* cp, irr::core::vector2di pos, const LFList
 }
 void Game::DrawDeckBd() {
 	wchar_t textBuffer[64];
+    const bool minimal=appearance && appearance->Minimal();
 	//main deck
 	int mainsize = deckManager.current_deck.main.size();
-	driver->draw2DRectangle(Resize(310, 137, 410, 157), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-	driver->draw2DRectangleOutline(Resize(309, 136, 410, 157));
+	if(minimal) appearance->DrawPanel(Resize(310, 137, 410, 157),true);
+        else driver->draw2DRectangle(Resize(310, 137, 410, 157), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+	driver->draw2DRectangleOutline(Resize(309, 136, 410, 157),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 	DrawShadowText(textFont, dataManager.GetSysString(deckBuilder.showing_pack ? 1477 : 1330), Resize(315, 137, 410, 157), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
 	DrawShadowText(numFont, dataManager.GetNumString(mainsize), Resize(380, 138, 440, 158), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
-	driver->draw2DRectangle(Resize(310, 160, 797, deckBuilder.showing_pack ? 630 : 436), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-	driver->draw2DRectangleOutline(Resize(309, 159, 797, deckBuilder.showing_pack ? 630 : 436));
+	if(minimal) appearance->DrawPanel(Resize(310, 160, 797, deckBuilder.showing_pack ? 630 : 436),true);
+        else driver->draw2DRectangle(Resize(310, 160, 797, deckBuilder.showing_pack ? 630 : 436), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+	driver->draw2DRectangleOutline(Resize(309, 159, 797, deckBuilder.showing_pack ? 630 : 436),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 	int lx;
 	int dy = 68;
 	float dx;
@@ -1413,52 +1513,59 @@ void Game::DrawDeckBd() {
 		int j = i + padding;
 		DrawThumb(deckManager.current_deck.main[j], irr::core::vector2di(314 + (i % lx) * dx, 164 + (i / lx) * dy), deckBuilder.filterList);
 		if(deckBuilder.hovered_pos == 1 && deckBuilder.hovered_seq == j)
-			driver->draw2DRectangleOutline(Resize(313 + (i % lx) * dx, 163 + (i / lx) * dy, 359 + (i % lx) * dx, 228 + (i / lx) * dy));
+			driver->draw2DRectangleOutline(Resize(313 + (i % lx) * dx, 163 + (i / lx) * dy, 359 + (i % lx) * dx, 228 + (i / lx) * dy),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 	}
 	if(!deckBuilder.showing_pack) {
 		//extra deck
-		driver->draw2DRectangle(Resize(310, 440, 410, 460), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(309, 439, 410, 460));
+		if(minimal) appearance->DrawPanel(Resize(310, 440, 410, 460),true);
+        else driver->draw2DRectangle(Resize(310, 440, 410, 460), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(309, 439, 410, 460),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		DrawShadowText(textFont, dataManager.GetSysString(1331), Resize(315, 440, 410, 460), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
 		DrawShadowText(numFont, dataManager.GetNumString(deckManager.current_deck.extra.size()), Resize(380, 441, 440, 461), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
-		driver->draw2DRectangle(Resize(310, 463, 797, 533), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(309, 462, 797, 533));
+		if(minimal) appearance->DrawPanel(Resize(310, 463, 797, 533),true);
+        else driver->draw2DRectangle(Resize(310, 463, 797, 533), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(309, 462, 797, 533),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		if(deckManager.current_deck.extra.size() <= 10)
 			dx = 436.0f / 9;
 		else dx = 436.0f / (deckManager.current_deck.extra.size() - 1);
 		for(size_t i = 0; i < deckManager.current_deck.extra.size(); ++i) {
 			DrawThumb(deckManager.current_deck.extra[i], irr::core::vector2di(314 + i * dx, 466), deckBuilder.filterList);
 			if(deckBuilder.hovered_pos == 2 && deckBuilder.hovered_seq == (int)i)
-				driver->draw2DRectangleOutline(Resize(313 + i * dx, 465, 359 + i * dx, 531));
+				driver->draw2DRectangleOutline(Resize(313 + i * dx, 465, 359 + i * dx, 531),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		}
 		//side deck
-		driver->draw2DRectangle(Resize(310, 537, 410, 557), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(309, 536, 410, 557));
+		if(minimal) appearance->DrawPanel(Resize(310, 537, 410, 557),true);
+        else driver->draw2DRectangle(Resize(310, 537, 410, 557), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(309, 536, 410, 557),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		DrawShadowText(textFont, dataManager.GetSysString(1332), Resize(315, 537, 410, 557), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
 		DrawShadowText(numFont, dataManager.GetNumString(deckManager.current_deck.side.size()), Resize(380, 538, 440, 558), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
-		driver->draw2DRectangle(Resize(310, 560, 797, 630), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(309, 559, 797, 630));
+		if(minimal) appearance->DrawPanel(Resize(310, 560, 797, 630),true);
+        else driver->draw2DRectangle(Resize(310, 560, 797, 630), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(309, 559, 797, 630),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		if(deckManager.current_deck.side.size() <= 10)
 			dx = 436.0f / 9;
 		else dx = 436.0f / (deckManager.current_deck.side.size() - 1);
 		for(size_t i = 0; i < deckManager.current_deck.side.size(); ++i) {
 			DrawThumb(deckManager.current_deck.side[i], irr::core::vector2di(314 + i * dx, 564), deckBuilder.filterList);
 			if(deckBuilder.hovered_pos == 3 && deckBuilder.hovered_seq == (int)i)
-				driver->draw2DRectangleOutline(Resize(313 + i * dx, 563, 359 + i * dx, 629));
+				driver->draw2DRectangleOutline(Resize(313 + i * dx, 563, 359 + i * dx, 629),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		}
 	}
 	if(is_siding) {
 		// side chat background
-		driver->draw2DRectangle(Resize(805, 10, 1020, 630), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(804, 9, 1020, 630));
+		if(minimal) appearance->DrawPanel(Resize(805, 10, 1020, 630),true);
+        else driver->draw2DRectangle(Resize(805, 10, 1020, 630), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(804, 9, 1020, 630),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 	} else {
 		//search result
-		driver->draw2DRectangle(Resize(805, 137, 926, 157), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(804, 136, 926, 157));
+		if(minimal) appearance->DrawPanel(Resize(805, 137, 926, 157),true);
+        else driver->draw2DRectangle(Resize(805, 137, 926, 157), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(804, 136, 926, 157),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 		DrawShadowText(textFont, dataManager.GetSysString(1333), Resize(810, 137, 915, 157), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
 		DrawShadowText(numFont, deckBuilder.result_string, Resize(875, 137, 935, 157), Resize(1, 1, 1, 1), 0xffffffff, 0xff000000, false, true);
-		driver->draw2DRectangle(Resize(805, 160, 1020, 630), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
-		driver->draw2DRectangleOutline(Resize(804, 159, 1020, 630));
+		if(minimal) appearance->DrawPanel(Resize(805, 160, 1020, 630),true);
+        else driver->draw2DRectangle(Resize(805, 160, 1020, 630), 0x400000ff, 0x400000ff, 0x40000000, 0x40000000);
+		driver->draw2DRectangleOutline(Resize(804, 159, 1020, 630),minimal?appearance->Palette().border:irr::video::SColor(0xffffffff));
 	}
 	int max_result = gameConf.use_image_load_background_thread ? 9 : 7;
 	for(int i = 0; i < max_result && i + scrFilter->getPos() < (int)deckBuilder.results.size(); ++i) {
@@ -1468,7 +1575,7 @@ void Game::DrawDeckBd() {
 			break;
 		}
 		if(deckBuilder.hovered_pos == 4 && deckBuilder.hovered_seq == (int)i)
-			driver->draw2DRectangle(0x80000000, Resize(806, 164 + i * 66, 1019, 230 + i * 66));
+			driver->draw2DRectangle(minimal?appearance->Palette().hover:irr::video::SColor(0x80000000), Resize(806, 164 + i * 66, 1019, 230 + i * 66));
 		DrawThumb(ptr, irr::core::vector2di(810, 165 + i * 66), deckBuilder.filterList);
 		const wchar_t* availBuffer = L"";
 		if ((ptr->ot & AVAIL_OCGTCG) == AVAIL_OCG)

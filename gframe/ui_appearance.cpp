@@ -37,6 +37,9 @@ public:
         setColor(gui::EGDC_APP_WORKSPACE,p_.background);setColor(gui::EGDC_GRAY_TEXT,p_.muted);
         setColor(gui::EGDC_HIGH_LIGHT,p_.accent);setColor(gui::EGDC_HIGH_LIGHT_TEXT,video::SColor(0xffffffff));
         setColor(gui::EGDC_TOOLTIP_BACKGROUND,p_.panel);setColor(gui::EGDC_SCROLLBAR,p_.surface);
+        setColor(gui::EGDC_EDITABLE,p_.panel);setColor(gui::EGDC_FOCUSED_EDITABLE,p_.panel);
+        setColor(gui::EGDC_GRAY_EDITABLE,p_.surface);setColor(gui::EGDC_GRAY_WINDOW_SYMBOL,p_.muted);
+        setColor(gui::EGDC_ICON_HIGH_LIGHT,video::SColor(0xffffffff));
         setSize(gui::EGDS_BUTTON_PRESSED_TEXT_OFFSET_X,0);setSize(gui::EGDS_BUTTON_PRESSED_TEXT_OFFSET_Y,0);
         setSize(gui::EGDS_TITLEBARTEXT_DISTANCE_X,12);setSize(gui::EGDS_TITLEBARTEXT_DISTANCE_Y,2);
     }
@@ -63,6 +66,14 @@ public:
         rounded(driver_,r,6,p_.border,c);rounded(driver_,inset(r,1),5,p_.panel,c);
     }
     void draw3DToolBar(gui::IGUIElement* e,const core::recti& r,const core::recti* c) override {draw3DMenuPane(e,r,c);}
+    void draw3DTabButton(gui::IGUIElement*,bool active,const core::recti& r,const core::recti* c,gui::EGUI_ALIGNMENT) override {
+        rounded(driver_,r,6,active?p_.panel:p_.surface,c);
+        if(active) driver_->draw2DRectangle(p_.accent,{r.UpperLeftCorner.X+6,r.LowerRightCorner.Y-2,r.LowerRightCorner.X-6,r.LowerRightCorner.Y},c);
+    }
+    void draw3DTabBody(gui::IGUIElement*,bool border,bool background,const core::recti& r,const core::recti* c,s32,gui::EGUI_ALIGNMENT) override {
+        if(border) rounded(driver_,r,8,p_.border,c);
+        if(background) rounded(driver_,inset(r,border?1:0),7,p_.panel,c);
+    }
 private:
     void button(gui::IGUIElement* e,const core::recti& r,const core::recti* c,bool pressed) {
         bool enabled=!e || e->isEnabled(),hover=e && env_->getHovered()==e;
@@ -144,13 +155,21 @@ int UiAppearance::Selection() const {return themes_?themes_->getSelected():int(m
 void UiAppearance::Apply(bool minimal) {
     minimal_=minimal;if(themes_) themes_->setSelected(minimal?1:0);
     for(auto* button:static_cast<MinimalSkin*>(modern_)->primary) button->enableOverrideColor(false);
+    for(auto& style:textStyles_) {
+        style.text->setOverrideColor(minimal?palette_.text:style.color);
+        style.text->enableOverrideColor(minimal || style.overrideColor);
+        style.text->setBackgroundColor(minimal?palette_.surface:style.background);
+    }
+    if(!minimal) for(auto& dialog:dialogs_) dialog.window->setRelativePosition(dialog.classic);
+    for(auto& style:listStyles_) style.list->setItemHeight(minimal?0:style.height);
+    for(auto& style:tabStyles_) {style.tab->setBackgroundColor(minimal?palette_.panel:style.background);style.tab->setTextColor(minimal?palette_.text:style.text);}
     SetShellVisible(shell_);
     for(auto* window:{menu_,training_}) if(window) {window->setDrawTitlebar(!minimal);window->setDraggable(!minimal);}
     if(title_) {title_->setVisible(minimal);subtitle_->setVisible(minimal);}
     if(trainingTitle_) {trainingTitle_->setVisible(minimal);trainingSubtitle_->setVisible(minimal);}
 }
 void UiAppearance::SetShellVisible(bool shell) {
-    shell_=shell;auto desired=minimal_&&shell?modern_:classic_;
+    shell_=shell;auto desired=minimal_?modern_:classic_;
     if(env_->getSkin()!=desired) env_->setSkin(desired);
 }
 void UiAppearance::RefreshFonts(float scale,const char* path) {
@@ -158,11 +177,13 @@ void UiAppearance::RefreshFonts(float scale,const char* path) {
     auto oldBody=body_,oldHeading=heading_;body_=nullptr;heading_=nullptr;
     if(path) {
         fontPath_=path;
-        body_=gui::CGUITTFont::createTTFont(env_,path,std::max(10,(int)std::lround(16*scale)));
+        body_=gui::CGUITTFont::createTTFont(env_,path,std::max(10,(int)std::lround(14*scale)));
         heading_=gui::CGUITTFont::createTTFont(env_,path,std::max(16,(int)std::lround(30*scale)));
     }
     if(!body_) {body_=classic_->getFont();body_->grab();}
     if(!heading_) {heading_=body_;heading_->grab();}
+    modern_->setFont(body_);
+    modern_->setSize(gui::EGDS_WINDOW_BUTTON_WIDTH,std::max(12,(int)std::lround(20*scale)));
     title_->setOverrideFont(heading_);subtitle_->setOverrideFont(body_);
     trainingTitle_->setOverrideFont(heading_);trainingSubtitle_->setOverrideFont(body_);
     for(auto* button:buttons_) button->setOverrideFont(minimal_?body_:nullptr);
@@ -171,6 +192,7 @@ void UiAppearance::RefreshFonts(float scale,const char* path) {
 void UiAppearance::Layout(core::dimension2du viewport,const char* fontPath) {
     if(!menu_ || !training_) return;
     auto placement=MinimalUiPlacement(viewport);RefreshFonts(placement.scale,fontPath);
+    for(auto& dialog:dialogs_) LayoutDialog(dialog.window,viewport);
     for(auto* button:buttons_) button->setOverrideFont(minimal_?body_:nullptr);
     for(auto& b:trainingControls_) {
         auto* font=minimal_?body_:nullptr;
@@ -196,6 +218,67 @@ void UiAppearance::Layout(core::dimension2du viewport,const char* fontPath) {
         for(auto& b:trainingControls_) b.control->setRelativePosition(b.classic);
         for(auto* button:buttons_) button->setOverrideFont(nullptr);
     }
+}
+void UiAppearance::CaptureControls() {
+    textStyles_.clear();listStyles_.clear();tabStyles_.clear();
+    auto visit=[&](auto&& self,gui::IGUIElement* e)->void {
+        if(e->getType()==gui::EGUIET_STATIC_TEXT && e!=title_ && e!=subtitle_ && e!=trainingTitle_ && e!=trainingSubtitle_) {
+            auto* t=static_cast<gui::IGUIStaticText*>(e);
+            textStyles_.push_back({t,t->getOverrideColor(),t->getBackgroundColor(),t->isOverrideColorEnabled()});
+        }
+        if(e->getType()==gui::EGUIET_LIST_BOX) {
+            auto* list=static_cast<gui::IGUIListBox*>(e);auto* attrs=env_->getFileSystem()->createEmptyAttributes();
+            list->serializeAttributes(attrs);listStyles_.push_back({list,attrs->getAttributeAsInt("ItemHeightOverride")});attrs->drop();
+        }
+        if(e->getType()==gui::EGUIET_TAB) {
+            auto* tab=static_cast<gui::IGUITab*>(e);tabStyles_.push_back({tab,tab->getBackgroundColor(),tab->getTextColor()});
+        }
+        for(auto* child:e->getChildren()) self(self,child);
+    };
+    visit(visit,env_->getRootGUIElement());
+}
+void UiAppearance::BindDialog(gui::IGUIWindow* window) {
+    if(!window) return;
+    Dialog d{window,window->getRelativePosition(),{}};
+    auto visit=[&](auto&& self,gui::IGUIElement* e)->void {
+        for(auto* child:e->getChildren()) {
+            if(child->isSubElement()) continue;
+            d.controls.emplace_back(child,child->getRelativePosition());self(self,child);
+        }
+    };
+    visit(visit,window);dialogs_.push_back(std::move(d));
+}
+void UiAppearance::LayoutDialog(gui::IGUIElement* window,core::dimension2du viewport) {
+    for(auto& d:dialogs_) if(d.window==window) {
+        if(!minimal_) {
+            for(auto& b:d.controls) b.first->setRelativePosition(b.second);
+            return;
+        }
+        int w=d.classic.getWidth()+32,h=d.classic.getHeight()+24;
+        UiPlacement p;p.scale=std::max(.1f,std::min({viewport.Width/(float)(w+24),viewport.Height/(float)(h+24),1.25f}));
+        auto r=p.Scale({0,0,w,h});r+=core::vector2di(((int)viewport.Width-r.getWidth())/2,((int)viewport.Height-r.getHeight())/2);
+        window->setRelativePosition(r);
+        for(auto& b:d.controls) {
+            auto local=b.second;
+            if(b.first->getParent()==window) local+=core::vector2di(16,12);
+            b.first->setRelativePosition(p.Scale(local));
+            if(b.first->getType()==gui::EGUIET_LIST_BOX) static_cast<gui::IGUIListBox*>(b.first)->setItemHeight(std::max(16,(int)(24*p.scale)));
+        }
+        return;
+    }
+}
+video::SColor UiAppearance::CardListColor(video::SColor classic) const {
+    if(!minimal_) return classic;
+    switch(classic.color) {
+    case 0xffffffff:return palette_.panel;
+    case 0xffd0d0d0:return palette_.surface;
+    case 0xffffff00:return video::SColor(0xffdcecff);
+    case 0xff0000ff:return palette_.accent;
+    default:return classic;
+    }
+}
+void UiAppearance::DrawPanel(const core::recti& r,bool elevated) {
+    rounded(driver_,r,10,palette_.border,nullptr);rounded(driver_,inset(r,1),9,elevated?palette_.panel:palette_.surface,nullptr);
 }
 void UiAppearance::DrawBackground() {driver_->draw2DRectangle(palette_.background,core::recti(core::position2di(),core::dimension2di((int)driver_->getScreenSize().Width,(int)driver_->getScreenSize().Height)));}
 }

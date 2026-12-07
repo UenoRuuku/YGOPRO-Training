@@ -1,3 +1,4 @@
+#include "duel_view.h"
 #include <algorithm>
 #include "client_card.h"
 #include "client_field.h"
@@ -924,7 +925,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 							myswprintf(formatBuffer, L"");
 						mainGame->stCardPos[i]->setText(formatBuffer);
 						mainGame->stCardPos[i]->enableOverrideColor(false);
-						mainGame->stCardPos[i]->setBackgroundColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR);
+						mainGame->stCardPos[i]->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR));
 					} else {
 						SetCardListLabel(mainGame->stCardPos[i], selectable_cards[i + pos], true);
 					}
@@ -2051,11 +2052,20 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event) {
 	return false;
 }
 void ClientField::GetHoverField(int x, int y) {
+    const bool minimal=mainGame->appearance && mainGame->appearance->Minimal();
+    if(minimal) {
+        DuelView view(mainGame->window_size);
+        for(int p=0;p<2;++p) {
+            int hovered=-1;for(size_t i=0;i<hand[p].size();++i) if(hand[p][i]->is_hovered) hovered=(int)i;
+            int sequence=view.HitHand((float)x,(float)y,p,(int)hand[p].size(),hovered);
+            if(sequence>=0) {hovered_controler=p;hovered_location=LOCATION_HAND;hovered_sequence=sequence;return;}
+        }
+    }
 	irr::core::recti sfRect(430, 504, 875, 600);
 	irr::core::recti ofRect(531, 135, 800, 191);
 	irr::core::vector2di pos(x, y);
 	int rule = (mainGame->dInfo.duel_rule >= 4) ? 1 : 0;
-	if(sfRect.isPointInside(pos)) {
+	if(!minimal && sfRect.isPointInside(pos)) {
 		int hc = hand[0].size();
 		int cardSize = 66;
 		int cardSpace = 10;
@@ -2082,7 +2092,7 @@ void ClientField::GetHoverField(int x, int y) {
 			else
 				hovered_sequence = (x - sfRect.UpperLeftCorner.X) * (hc - 1) / ((cardSize + cardSpace) * 5);
 		}
-	} else if(ofRect.isPointInside(pos)) {
+	} else if(!minimal && ofRect.isPointInside(pos)) {
 		int hc = hand[1].size();
 		int cardSize = 39;
 		int cardSpace = 7;
@@ -2116,6 +2126,7 @@ void ClientField::GetHoverField(int x, int y) {
 		double vlen = sqrt(1.0 + screeny * screeny);
 		double boardx = 4.2 + 7.8 * screenx / vlen / cos(angle);
 		double boardy = 8.0 - 7.8 * tan(angle);
+        if(minimal) {auto p=DuelView(mainGame->window_size).BoardPoint((float)x,(float)y);boardx=p.X;boardy=p.Y;}
 		hovered_location = 0;
 		if(boardx >= matManager.vFieldExtra[0][0].Pos.X && boardx <= matManager.vFieldExtra[0][1].Pos.X) {
 			if(boardy >= matManager.vFieldExtra[0][0].Pos.Y && boardy <= matManager.vFieldExtra[0][2].Pos.Y) {

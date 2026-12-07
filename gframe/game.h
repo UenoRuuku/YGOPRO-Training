@@ -220,6 +220,9 @@ public:
 	void DrawCards();
 	void DrawCard(ClientCard* pcard);
 	void DrawMisc();
+    void DrawMinimalBoard();
+    void DrawMinimalDuelHud();
+    void UpdateDuelView();
 	void DrawStatus(ClientCard* pcard, int x1, int y1, int x2, int y2);
 	void DrawGUI(); // called from MainLoop with gMutex held
 	void DrawSpec();

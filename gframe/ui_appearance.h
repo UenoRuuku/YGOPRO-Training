@@ -34,9 +34,23 @@ public:
     bool Minimal() const { return minimal_; }
     int Selection() const;
     void SetShellVisible(bool shell);
+    const UiPalette& Palette() const { return palette_; }
+    void CaptureControls();
+    void BindDialog(irr::gui::IGUIWindow* window);
+    void LayoutDialog(irr::gui::IGUIElement* window, irr::core::dimension2du viewport);
+    irr::video::SColor CardListColor(irr::video::SColor classic) const;
+    void DrawPanel(const irr::core::recti& rect, bool elevated=false);
     void Layout(irr::core::dimension2du viewport, const char* fontPath=nullptr);
     void DrawBackground();
 private:
+    struct TextStyle { irr::gui::IGUIStaticText* text; irr::video::SColor color, background; bool overrideColor; };
+    struct Dialog { irr::gui::IGUIWindow* window; irr::core::recti classic; std::vector<std::pair<irr::gui::IGUIElement*,irr::core::recti>> controls; };
+    struct ListStyle { irr::gui::IGUIListBox* list; int height; };
+    struct TabStyle { irr::gui::IGUITab* tab; irr::video::SColor background, text; };
+    std::vector<ListStyle> listStyles_;
+    std::vector<TabStyle> tabStyles_;
+    std::vector<TextStyle> textStyles_;
+    std::vector<Dialog> dialogs_;
     struct Binding { irr::gui::IGUIElement* control; irr::core::recti classic, modern; };
     void RefreshFonts(float scale, const char* path);
     irr::gui::IGUIEnvironment* env_;

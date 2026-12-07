@@ -1,3 +1,4 @@
+#include "duel_view.h"
 #include "config.h"
 #include "game.h"
 #include "resource_manager.h"
@@ -1170,6 +1171,12 @@ bool Game::Initialize() {
     appearance->AddTrainingControl(btnTrainingCancel, {430,430,538,466});
     appearance->AddTrainingControl(btnTrainingStart, {550,430,668,466});
     appearance->AddPrimaryButton(btnTrainingStart);
+    for(auto* dialog : {wLanWindow,wCreateHost,wHostPrepare,wHand,wFTSelect,wMessage,wQuery,wSurrender,
+        wANCard,wANAttribute,wANRace,wDeckManage,wDMQuery,wReplay,wSinglePlay,wTrainingRules,wTrainingSearch,wReplaySave})
+        appearance->BindDialog(dialog);
+    for(auto* button : {btnLoadReplay,btnSaveDeck,btnStartFilter,btnMsgOK,btnYes,btnSurrenderYes,btnRSYes})
+        appearance->AddPrimaryButton(button);
+    appearance->CaptureControls();
     appearance->Apply(gameConf.minimal_ui);
     window_size = driver->getScreenSize();
 	xScale = window_size.Width / static_cast<float>(GAME_WINDOW_WIDTH);
@@ -1182,12 +1189,7 @@ bool Game::Initialize() {
 void Game::MainLoop() {
 	wchar_t cap[256];
 	camera = smgr->addCameraSceneNode(0);
-	irr::core::matrix4 mProjection;
-	BuildProjectionMatrix(mProjection, -0.90f, 0.45f, -0.42f, 0.42f, 1.0f, 100.0f);
-	camera->setProjectionMatrix(mProjection);
-
-	mProjection.buildCameraLookAtMatrixLH(irr::core::vector3df(4.2f, 8.0f, 7.8f), irr::core::vector3df(4.2f, 0, 0), irr::core::vector3df(0, 0, 1));
-	camera->setViewMatrixAffector(mProjection);
+	UpdateDuelView();
 	smgr->setAmbientLight(irr::video::SColorf(1.0f, 1.0f, 1.0f));
 	float atkframe = 0.1f;
 	int fps = 0;
@@ -1230,7 +1232,9 @@ void Game::MainLoop() {
 				soundManager.PlayBGM(BGM_ADVANTAGE);
 			else
 				soundManager.PlayBGM(BGM_DUEL);
-			DrawBackImage(imageManager.tBackGround);
+			camera->render();
+            if(appearance->Minimal()) appearance->DrawBackground();
+            else DrawBackImage(imageManager.tBackGround);
 			DrawBackGround();
 			DrawCards();
 			DrawMisc();
@@ -1239,7 +1243,8 @@ void Game::MainLoop() {
 			driver->clearZBuffer();
 		} else if(is_building) {
 			soundManager.PlayBGM(BGM_DECK);
-			DrawBackImage(imageManager.tBackGround_deck);
+			if(appearance->Minimal()) appearance->DrawBackground();
+            else DrawBackImage(imageManager.tBackGround_deck);
 			DrawDeckBd();
 		} else {
 			soundManager.PlayBGM(BGM_MENU);
@@ -1328,6 +1333,17 @@ void Game::MainLoop() {
 	SaveConfig();
 	appearance.reset();
 	device->drop();
+}
+void Game::UpdateDuelView() {
+    if(!camera) return;
+    if(appearance && appearance->Minimal()) {
+        DuelView v(window_size);camera->setProjectionMatrix(v.projection,true);camera->setViewMatrixAffector(v.view);
+    } else {
+        irr::core::matrix4 projection,view;
+        BuildProjectionMatrix(projection,-.90f,.45f,-.42f,.42f,1.f,100.f);
+        view.buildCameraLookAtMatrixLH({4.2f,8.f,7.8f},{4.2f,0,0},{0,0,1});
+        camera->setProjectionMatrix(projection,false);camera->setViewMatrixAffector(view);
+    }
 }
 void Game::BuildProjectionMatrix(irr::core::matrix4& mProjection, irr::f32 left, irr::f32 right, irr::f32 bottom, irr::f32 top, irr::f32 znear, irr::f32 zfar) {
 	for(int i = 0; i < 16; ++i)
@@ -2803,7 +2819,27 @@ void Game::OnResize() {
 
 	irr::s32 barWidth = (xScale > 1) ? gameConf.textfontsize * xScale : gameConf.textfontsize;
 	env->getSkin()->setSize(irr::gui::EGDS_SCROLLBAR_SIZE, barWidth);
-    if(appearance) appearance->Layout(window_size, gameConf.textfont);
+    if(appearance) {
+        appearance->Layout(window_size, gameConf.textfont);
+        if(appearance->Minimal()) {
+            wPhase->setRelativePosition(Resize(934,272,1014,396));
+            btnPhaseStatus->setRelativePosition(Resize(4,4,76,28));
+            btnBP->setRelativePosition(Resize(4,36,76,60));
+            btnM2->setRelativePosition(Resize(4,36,76,60));
+            btnEP->setRelativePosition(Resize(4,68,76,92));
+            btnLeaveGame->setRelativePosition(Resize(207,10,293,42));
+            for(auto* button:{btnChainIgnore,btnSpectatorSwap,btnBigCardOriginalSize}) button->setRelativePosition(Resize(207,94,293,122));
+            for(auto* button:{btnChainAlways,btnBigCardZoomIn}) button->setRelativePosition(Resize(207,128,293,156));
+            for(auto* button:{btnChainWhenAvail,btnBigCardZoomOut}) button->setRelativePosition(Resize(207,162,293,190));
+            for(auto* button:{btnShuffle,btnCancelOrFinish}) button->setRelativePosition(Resize(207,202,293,230));
+            btnTrainingUndo->setRelativePosition(Resize(207,236,293,264));
+            wReplayControl->setRelativePosition(Resize(205,65,295,267));
+            btnReplayStart->setRelativePosition(Resize(5,5,85,32));btnReplayPause->setRelativePosition(Resize(5,5,85,32));
+            btnReplaySwap->setRelativePosition(Resize(5,37,85,64));btnReplayStep->setRelativePosition(Resize(5,69,85,96));
+            btnReplayUndo->setRelativePosition(Resize(5,101,85,128));btnReplayExit->setRelativePosition(Resize(5,133,85,160));
+        }
+    }
+    UpdateDuelView();
 }
 void Game::ResizeChatInputWindow() {
 	irr::s32 x = wInfos->getRelativePosition().LowerRightCorner.X + 6;

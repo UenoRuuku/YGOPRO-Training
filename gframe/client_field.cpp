@@ -1,3 +1,4 @@
+#include "duel_view.h"
 #include <algorithm>
 #include <random>
 #include <stack>
@@ -412,34 +413,34 @@ void ClientField::SetCardListLabel(irr::gui::IGUIStaticText* label, ClientCard* 
 	label->setText(formatBuffer);
 	label->enableOverrideColor(false); // setOverrideColor will turn this on again automatically
 	if(selecting_card && select_continuous) {
-		label->setBackgroundColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR);
+		label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR));
 		return;
 	}
 	if(pcard->location == LOCATION_OVERLAY) {
 		if(pcard->owner != pcard->overlayTarget->controler)
-			label->setOverrideColor(CARD_LIST_OVERRIDE_TEXT_COLOR);
+			label->setOverrideColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_OVERRIDE_TEXT_COLOR):irr::video::SColor(CARD_LIST_OVERRIDE_TEXT_COLOR));
 		if(selecting_card && pcard->is_selected)
-			label->setBackgroundColor(CARD_LIST_SELECTED_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_SELECTED_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_SELECTED_BACKGROUND_COLOR));
 		else if(pcard->overlayTarget->controler)
-			label->setBackgroundColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR));
 		else
-			label->setBackgroundColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR));
 	} else if(pcard->location == LOCATION_EXTRA || pcard->location == LOCATION_REMOVED || pcard->location == LOCATION_DECK) {
 		if(pcard->position & POS_FACEDOWN)
-			label->setOverrideColor(CARD_LIST_OVERRIDE_TEXT_COLOR);
+			label->setOverrideColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_OVERRIDE_TEXT_COLOR):irr::video::SColor(CARD_LIST_OVERRIDE_TEXT_COLOR));
 		if(selecting_card && pcard->is_selected)
-			label->setBackgroundColor(CARD_LIST_SELECTED_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_SELECTED_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_SELECTED_BACKGROUND_COLOR));
 		else if(pcard->controler)
-			label->setBackgroundColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR));
 		else
-			label->setBackgroundColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR));
 	} else {
 		if(selecting_card && pcard->is_selected)
-			label->setBackgroundColor(CARD_LIST_SELECTED_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_SELECTED_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_SELECTED_BACKGROUND_COLOR));
 		else if(pcard->controler)
-			label->setBackgroundColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_OPPONENT_BACKGROUND_COLOR));
 		else
-			label->setBackgroundColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR);
+			label->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR));
 	}
 }
 // needs to be synchronized with EGET_SCROLL_BAR_CHANGED
@@ -485,7 +486,7 @@ void ClientField::ShowSelectCard(bool buttonok, bool is_continuous) {
 			} else
 				mainGame->stCardPos[i]->setText(L"");
 			mainGame->stCardPos[i]->enableOverrideColor(false);
-			mainGame->stCardPos[i]->setBackgroundColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR);
+			mainGame->stCardPos[i]->setBackgroundColor(mainGame->appearance?mainGame->appearance->CardListColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR):irr::video::SColor(CARD_LIST_DEFAULT_BACKGROUND_COLOR));
 		}
 		mainGame->stCardPos[i]->setVisible(true);
 	}
@@ -831,7 +832,12 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
 	}
 	case 0:
 	case LOCATION_HAND: {
-		int count = hand[controler].size();
+        int count = hand[controler].size();
+        if(mainGame->appearance && mainGame->appearance->Minimal()) {
+            *t=DuelView::HandPosition(controler,count,sequence,pcard->is_hovered);
+            *r={0.f,pcard->code?0.f:irr::core::PI,controler?irr::core::PI:0.f};
+            break;
+        }
 		if (controler == 0) {
 			if (count <= 6)
 				t->X = (5.5f - 0.8f * count) / 2 + 1.55f + sequence * 0.8f;

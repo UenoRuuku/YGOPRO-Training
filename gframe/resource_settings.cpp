@@ -1,4 +1,5 @@
 #include "resource_manager.h"
+#include "ui_appearance.h"
 #ifdef _WIN32
 #include <windows.h>
 #include <shobjidl.h>
@@ -12,7 +13,10 @@ struct Panel {
     HWND window=nullptr;
     bool first=false, accepted=false, busy=false;
     std::thread worker;
-    HFONT font=nullptr;
+    HFONT font=nullptr, heading=nullptr;
+    bool minimal=true;
+    UiPalette palette;
+    HBRUSH background=nullptr, surface=nullptr;
 };
 std::wstring wide(const std::string& text) {
     int n=MultiByteToWideChar(CP_UTF8,0,text.data(),(int)text.size(),nullptr,0);
@@ -29,8 +33,10 @@ void busy(Panel& panel,bool value) {
     panel.busy=value;
     for(int id : {PathEdit,Browse,Suggest,Check,SavePath,IDCANCEL}) EnableWindow(GetDlgItem(panel.window,id),!value);
 }
+COLORREF rgb(irr::video::SColor color) { return RGB(color.getRed(),color.getGreen(),color.getBlue()); }
 HWND control(Panel& p,const wchar_t* kind,const wchar_t* text,DWORD style,int x,int y,int w,int h,int id) {
-    auto child=CreateWindowExW(kind==std::wstring(L"EDIT")?WS_EX_CLIENTEDGE:0,kind,text,WS_CHILD|WS_VISIBLE|style,x,y,w,h,p.window,(HMENU)(INT_PTR)id,GetModuleHandleW(nullptr),nullptr);
+    if(p.minimal && std::wstring(kind)==L"BUTTON") style=(style&~0xful)|BS_OWNERDRAW;
+    auto child=CreateWindowExW(!p.minimal && kind==std::wstring(L"EDIT")?WS_EX_CLIENTEDGE:0,kind,text,WS_CHILD|WS_VISIBLE|style,x,y,w,h,p.window,(HMENU)(INT_PTR)id,GetModuleHandleW(nullptr),nullptr);
     SendMessageW(child,WM_SETFONT,(WPARAM)p.font,TRUE); return child;
 }
 void choose(HWND window) {
@@ -59,6 +65,33 @@ LRESULT CALLBACK windowProc(HWND window,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_NCCREATE) { panel=(Panel*)((CREATESTRUCTW*)lp)->lpCreateParams; panel->window=window; SetWindowLongPtrW(window,GWLP_USERDATA,(LONG_PTR)panel); }
     if(!panel) return DefWindowProcW(window,msg,wp,lp);
     switch(msg) {
+    case WM_ERASEBKGND:
+        if(panel->minimal) { RECT r;GetClientRect(window,&r);FillRect((HDC)wp,&r,panel->background);return 1; }
+        break;
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLOREDIT:
+        if(panel->minimal) {
+            auto dc=(HDC)wp;SetTextColor(dc,rgb(panel->palette.text));
+            bool edit=GetDlgCtrlID((HWND)lp)==PathEdit || GetDlgCtrlID((HWND)lp)==Status;
+            SetBkColor(dc,rgb(edit?panel->palette.panel:panel->palette.background));
+            return (LRESULT)(edit?panel->surface:panel->background);
+        }
+        break;
+    case WM_DRAWITEM:
+        if(panel->minimal) {
+            auto& d=*(DRAWITEMSTRUCT*)lp;auto& p=panel->palette;
+            bool primary=d.CtlID==SavePath,disabled=(d.itemState&ODS_DISABLED)!=0;
+            auto fill=disabled?p.surface:primary?((d.itemState&ODS_SELECTED)?p.accentHover:p.accent):((d.itemState&ODS_SELECTED)?p.hover:p.panel);
+            auto pen=CreatePen(PS_SOLID,1,rgb((d.itemState&ODS_FOCUS)?p.accent:primary?fill:p.border));auto brush=CreateSolidBrush(rgb(fill));
+            auto oldPen=SelectObject(d.hDC,pen),oldBrush=SelectObject(d.hDC,brush),oldFont=SelectObject(d.hDC,panel->font);
+            RoundRect(d.hDC,d.rcItem.left+1,d.rcItem.top+1,d.rcItem.right-1,d.rcItem.bottom-1,12,12);
+            SetBkMode(d.hDC,TRANSPARENT);SetTextColor(d.hDC,rgb(disabled?p.muted:primary?irr::video::SColor(0xffffffff):p.text));
+            wchar_t label[128];GetWindowTextW(d.hwndItem,label,128);auto rect=d.rcItem;
+            DrawTextW(d.hDC,label,-1,&rect,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            if(d.itemState&ODS_FOCUS) {InflateRect(&rect,-4,-4);DrawFocusRect(d.hDC,&rect);}
+            SelectObject(d.hDC,oldFont);SelectObject(d.hDC,oldBrush);SelectObject(d.hDC,oldPen);DeleteObject(brush);DeleteObject(pen);return TRUE;
+        }
+        break;
     case WM_CREATE: {
         panel->font=CreateFontW(-16,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Microsoft YaHei UI");
         control(*panel,L"STATIC",L"\u8bf7\u9009\u62e9\u672c\u673a\u539f\u7248 YGOPRO \u7684\u5b89\u88c5\u76ee\u5f55",0,20,18,640,28,0);
@@ -123,9 +156,11 @@ LRESULT CALLBACK windowProc(HWND window,UINT msg,WPARAM wp,LPARAM lp) {
     return DefWindowProcW(window,msg,wp,lp);
 }
 }
-bool ShowResourceSettings(bool firstLaunch) {
+bool ShowResourceSettings(bool firstLaunch,bool minimal) {
     HRESULT co=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
-    Panel panel; panel.first=firstLaunch;
+    Panel panel; panel.first=firstLaunch;panel.minimal=minimal;
+    std::string error;LoadUiPalette("themes/minimal/theme.conf",panel.palette,error);
+    panel.background=CreateSolidBrush(rgb(panel.palette.background));panel.surface=CreateSolidBrush(rgb(panel.palette.panel));
     WNDCLASSW cls{}; cls.lpfnWndProc=windowProc; cls.hInstance=GetModuleHandleW(nullptr);
     cls.lpszClassName=L"YGOTrainingResourceSettings"; cls.hCursor=LoadCursor(nullptr,IDC_ARROW);
     cls.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1); cls.hIcon=LoadIconW(cls.hInstance,MAKEINTRESOURCEW(1));
@@ -148,10 +183,11 @@ bool ShowResourceSettings(bool firstLaunch) {
         if(owner) { EnableWindow(owner,TRUE); SetForegroundWindow(owner); }
     }
     if(panel.font) DeleteObject(panel.font);
+    DeleteObject(panel.background);DeleteObject(panel.surface);
     if(SUCCEEDED(co)) CoUninitialize();
     return panel.accepted;
 }
 }
 #else
-namespace ygo { bool ShowResourceSettings(bool) { return false; } }
+namespace ygo { bool ShowResourceSettings(bool,bool) { return false; } }
 #endif
