@@ -1,9 +1,12 @@
 #include <random>
 #include <thread>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include "single_mode.h"
 #include "duelclient.h"
 #include "game.h"
+#include "client_card.h"
 #include "data_manager.h"
 #include "../ocgcore/mtrandom.h"
 #include "../ocgcore/ocgapi.h"
@@ -11,12 +14,221 @@
 namespace ygo {
 
 intptr_t SingleMode::pduel = 0;
-bool SingleMode::is_closing = false;
-bool SingleMode::is_continuing = false;
-bool SingleMode::is_training = false;
+std::atomic<bool> SingleMode::is_closing{false};
+std::atomic<bool> SingleMode::is_continuing{false};
+std::atomic<bool> SingleMode::is_training{false};
 Replay SingleMode::last_replay;
 size_t SingleMode::last_replay_response_size = 0;
 TrainingConfig SingleMode::training_config;
+
+namespace {
+std::unique_ptr<TrainingDuel> training_duel;
+std::mutex training_input_mutex;
+bool training_waiting = false, training_presenting = false, training_can_undo = false, training_undo_requested = false;
+std::vector<uint8_t> training_response;
+struct TrainingChainView {
+	bool solved = false;
+	std::vector<std::array<uint8_t, 4>> targets;
+};
+TrainingChainView CaptureTrainingChain(const ChainInfo& chain) {
+	TrainingChainView view;
+	view.solved = chain.solved;
+	for(auto* card : chain.target) {
+		if(card->overlayTarget) {
+			auto* parent = card->overlayTarget;
+			view.targets.push_back({parent->controler, static_cast<uint8_t>(parent->location | LOCATION_OVERLAY), parent->sequence, card->sequence});
+		} else view.targets.push_back({card->controler, card->location, card->sequence, 0});
+	}
+	return view;
+}
+void RestoreTrainingChain(ChainInfo& chain, const TrainingChainView& view) {
+	chain.solved = view.solved;
+	chain.target.clear();
+	for(const auto& location : view.targets)
+		if(auto* card = mainGame->dField.GetCard(location[0], location[1], location[2], location[3]))
+			chain.target.insert(card);
+}
+struct TrainingView {
+	std::vector<uint8_t> prompt;
+	DuelClient::PromptState hints;
+	std::vector<TrainingChainView> chains;
+	TrainingChainView current_chain;
+	int turn = 0;
+	std::wstring phase;
+	unsigned int disabled_field = 0;
+	bool deck_reversed = false, cant_check_grave = false;
+	std::map<int, int> player_hints[2];
+	size_t log_count = 0;
+};
+std::vector<TrainingView> training_views;
+TrainingView training_prompt;
+TrainingView CaptureTrainingView(unsigned char* msg, size_t length) {
+	TrainingView view;
+	view.prompt.assign(msg, msg + length);
+	view.hints = DuelClient::SavePromptState();
+	std::lock_guard<std::mutex> lock(mainGame->gMutex);
+	view.turn = mainGame->dInfo.turn;
+	for(const auto& chain : mainGame->dField.chains) view.chains.push_back(CaptureTrainingChain(chain));
+	view.current_chain = CaptureTrainingChain(mainGame->dField.current_chain);
+	view.phase = mainGame->btnPhaseStatus->getText();
+	view.disabled_field = mainGame->dField.disabled_field;
+	view.deck_reversed = mainGame->dField.deck_reversed;
+	view.cant_check_grave = mainGame->dField.cant_check_grave;
+	for(int p = 0; p < 2; ++p) view.player_hints[p] = mainGame->dField.player_desc_hints[p];
+	view.log_count = mainGame->logParam.size();
+	return view;
+}
+void RestoreTrainingView(const TrainingView& view, intptr_t duel) {
+	{
+		std::lock_guard<std::mutex> lock(mainGame->gMutex);
+		// Finish old fade geometry without firing stale response signals.
+		for(auto& fade : mainGame->fadingList) {
+			fade.guiFading->setRelativePosition(fade.fadingSize);
+			fade.guiFading->setVisible(false);
+			mainGame->SetImageButtonDrawing(fade.guiFading, false);
+		}
+		mainGame->fadingList.clear();
+		mainGame->CloseGameWindow();
+		mainGame->ClearCardInfo();
+		mainGame->showcard = 0;
+		mainGame->is_attacking = 0;
+		mainGame->dInfo.is_shuffling = false;
+		mainGame->dInfo.turn = view.turn;
+		mainGame->wPhase->setVisible(true);
+		mainGame->btnPhaseStatus->setText(view.phase.c_str());
+		mainGame->btnPhaseStatus->setVisible(true);
+		mainGame->btnPhaseStatus->setPressed(true);
+		mainGame->btnBP->setVisible(false);
+		mainGame->btnM2->setVisible(false);
+		mainGame->btnEP->setVisible(false);
+		while(mainGame->logParam.size() > view.log_count) {
+			mainGame->lstLog->removeItem(static_cast<irr::u32>(mainGame->logParam.size() - 1));
+			mainGame->logParam.pop_back();
+		}
+	}
+	std::vector<uint8_t> reload(0x10000);
+	int length = query_field_info(duel, reload.data());
+	DuelClient::ClientAnalyze(reload.data(), length);
+	{
+		std::lock_guard<std::mutex> lock(mainGame->gMutex);
+		SingleMode::SinglePlayReload();
+		for(size_t i = 0; i < view.chains.size() && i < mainGame->dField.chains.size(); ++i)
+			RestoreTrainingChain(mainGame->dField.chains[i], view.chains[i]);
+		RestoreTrainingChain(mainGame->dField.current_chain, view.current_chain);
+		mainGame->dField.disabled_field = view.disabled_field;
+		mainGame->dField.deck_reversed = view.deck_reversed;
+		mainGame->dField.cant_check_grave = view.cant_check_grave;
+		for(int p = 0; p < 2; ++p) mainGame->dField.player_desc_hints[p] = view.player_hints[p];
+		mainGame->dField.RefreshAllCards();
+		if(mainGame->gameConf.control_mode == 0) {
+			mainGame->btnChainIgnore->setVisible(true);
+			mainGame->btnChainAlways->setVisible(true);
+			mainGame->btnChainWhenAvail->setVisible(true);
+		}
+		mainGame->dField.UpdateChainButtons();
+	}
+	DuelClient::RestorePromptState(view.hints);
+}
+}
+
+bool SingleMode::IsTrainingBusy() {
+	if(!is_training) return false;
+	std::lock_guard<std::mutex> lock(training_input_mutex);
+	return !training_waiting || training_presenting;
+}
+void SingleMode::RequestTrainingUndo() {
+	{
+		std::lock_guard<std::mutex> lock(training_input_mutex);
+		if(!is_training || !training_waiting || training_presenting || !training_can_undo || !training_response.empty()) return;
+		training_undo_requested = true;
+		training_waiting = false;
+	}
+	mainGame->singleSignal.Set();
+}
+bool SingleMode::AnalyzeInput(unsigned char* msg, size_t length) {
+	if(!is_training) {
+		mainGame->singleSignal.Reset();
+		if(!DuelClient::ClientAnalyze(msg, length)) mainGame->singleSignal.Wait();
+		return is_continuing;
+	}
+	bool rewound = false;
+	if(msg[0] == MSG_RETRY) {
+		if(!training_duel->RejectResponse()) return false;
+		DuelClient::RestorePromptState(training_prompt.hints);
+	} else training_prompt = CaptureTrainingView(msg, length);
+	for(;;) {
+		mainGame->singleSignal.Reset(); // Auto-responses during presentation cannot be lost.
+		{
+			std::lock_guard<std::mutex> lock(training_input_mutex);
+			training_waiting = true;
+			training_presenting = true;
+			training_response.clear();
+			training_undo_requested = false;
+			training_can_undo = training_duel->UndoTarget() != TrainingDuel::NoCheckpoint;
+		}
+		const bool automatic = DuelClient::ClientAnalyze(training_prompt.prompt.data(), training_prompt.prompt.size());
+		size_t checkpoint = training_duel->MarkDecision(training_prompt.prompt[0], automatic);
+		if(checkpoint == training_views.size()) training_views.push_back(training_prompt);
+		{
+			std::lock_guard<std::mutex> lock(training_input_mutex);
+			training_can_undo = training_duel->UndoTarget() != TrainingDuel::NoCheckpoint;
+		}
+		{
+			std::lock_guard<std::mutex> lock(mainGame->gMutex);
+			mainGame->btnTrainingUndo->setEnabled(!automatic && training_duel->UndoTarget() != TrainingDuel::NoCheckpoint);
+		}
+		{
+			std::lock_guard<std::mutex> lock(training_input_mutex);
+			training_presenting = false;
+		}
+		bool present_again = false;
+		while(is_continuing) {
+			std::vector<uint8_t> response;
+			bool undo = false;
+			{
+				std::lock_guard<std::mutex> lock(training_input_mutex);
+				response.swap(training_response);
+				undo = training_undo_requested;
+				training_undo_requested = false;
+			}
+			if(!response.empty()) {
+				training_duel->Respond(response.data(), response.size());
+				std::lock_guard<std::mutex> lock(mainGame->gMutex);
+				mainGame->btnTrainingUndo->setEnabled(false);
+				return !rewound;
+			}
+			if(undo) {
+				{
+					std::lock_guard<std::mutex> lock(mainGame->gMutex);
+					mainGame->btnTrainingUndo->setEnabled(false);
+				}
+				size_t target = training_duel->UndoTarget();
+				std::string error;
+				if(training_duel->Undo(target, []() { return !is_continuing.load(); }, error)) {
+					pduel = training_duel->Handle();
+					training_prompt = training_views[target];
+					training_views.resize(target + 1);
+					RestoreTrainingView(training_prompt, pduel);
+					rewound = true;
+					present_again = true;
+					break;
+				}
+				if(!is_continuing) break;
+				mainGame->AddDebugMsg(error.c_str());
+				{
+					std::lock_guard<std::mutex> lock(mainGame->gMutex);
+					mainGame->stHintMsg->setText(L"\u6094\u68cb\u5931\u8d25\uff0c\u5f53\u524d\u5bf9\u5c40\u5df2\u4fdd\u7559\uff0c\u53ef\u7ee7\u7eed\u64cd\u4f5c");
+					mainGame->stHintMsg->setVisible(true);
+					mainGame->btnTrainingUndo->setEnabled(true);
+				}
+				std::lock_guard<std::mutex> lock(training_input_mutex);
+				training_waiting = true;
+			}
+			mainGame->singleSignal.Wait();
+		}
+		if(!present_again) return false;
+	}
+}
 
 static bool AutoTrainingPlace(uint8_t player, uint8_t count, uint32_t flag, unsigned char* resp) {
 	if(count == 0) {
@@ -53,57 +265,35 @@ bool SingleMode::StartPlay() {
 }
 
 bool SingleMode::StartTraining(const TrainingConfig& config) {
+	bool expected = false;
+	if(!is_training.compare_exchange_strong(expected, true)) return false;
+	is_closing = false;
+	is_continuing = true;
 	training_config = config;
 	std::thread(TrainingThread).detach();
 	return true;
 }
 
 void SingleMode::TrainingThread() {
-	is_training = true;
 	const TrainingConfig config = training_config;
 	const int start_lp = config.start_lp > 0 ? config.start_lp : 8000;
-	const int start_hand = config.start_hand >= 0 ? config.start_hand : 5;
-	const int opponent_start_hand = config.opponent_start_hand >= 0 ? config.opponent_start_hand : start_hand;
-	const int draw_count = config.draw_count > 0 ? config.draw_count : 1;
 
 	std::random_device rd;
-	uint32_t seed_sequence[SEED_COUNT]{};
-	for (auto& x : seed_sequence)
-		x = rd();
-
-	auto player_main = config.player_main;
-	auto player_extra = config.player_extra;
-	auto opponent_main = config.opponent_main;
-	auto opponent_extra = config.opponent_extra;
-
-	uint32_t shuffle_seed[SEED_COUNT + 1]{};
-	std::memcpy(shuffle_seed, seed_sequence, sizeof seed_sequence);
-	shuffle_seed[SEED_COUNT] = 1;
-	mtrandom rnd(shuffle_seed, SEED_COUNT + 1);
-	if(!config.fixed_hand) {
-		rnd.shuffle_vector(player_main);
-		rnd.shuffle_vector(opponent_main);
-	}
-	rnd.shuffle_vector(player_extra);
-	rnd.shuffle_vector(opponent_extra);
-
+	std::array<uint32_t, SEED_COUNT> seed{};
+	for(auto& value : seed) value = rd();
 	set_script_reader(DataManager::ScriptReaderEx);
 	set_card_reader(DataManager::CardReader);
 	set_message_handler(SingleMode::MessageHandler);
-	pduel = create_duel_v2(seed_sequence);
-	if(!config.rules.empty())
-		set_training_plan(pduel, config.rules.data(), (int32_t)config.rules.size());
-	set_player_info(pduel, 0, start_lp, start_hand, draw_count);
-	set_player_info(pduel, 1, start_lp, opponent_start_hand, draw_count);
-
-	auto load_deck = [&](std::vector<uint32_t>& codes, uint8_t owner, uint8_t location) {
-		for (auto it = codes.rbegin(); it != codes.rend(); ++it)
-			new_card(pduel, *it, owner, owner, location, 0, POS_FACEDOWN_DEFENSE);
-	};
-	load_deck(player_main, 0, LOCATION_DECK);
-	load_deck(player_extra, 0, LOCATION_EXTRA);
-	load_deck(opponent_main, 1, LOCATION_DECK);
-	load_deck(opponent_extra, 1, LOCATION_EXTRA);
+	training_duel.reset(new TrainingDuel(config, seed));
+	training_views.clear();
+	{
+		std::lock_guard<std::mutex> lock(training_input_mutex);
+		training_waiting = training_presenting = training_can_undo = training_undo_requested = false;
+		training_response.clear();
+	}
+	mainGame->singleSignal.SetNoWait(false);
+	training_duel->Start();
+	pduel = training_duel->Handle();
 
 	unsigned char startbuf[32]{};
 	auto pbuf = startbuf;
@@ -124,6 +314,8 @@ void SingleMode::TrainingThread() {
 	mainGame->wInfos->setVisible(true);
 	mainGame->btnLeaveGame->setVisible(true);
 	mainGame->btnLeaveGame->setText(dataManager.GetSysString(1210));
+	mainGame->btnTrainingUndo->setVisible(true);
+	mainGame->btnTrainingUndo->setEnabled(false);
 	mainGame->wPhase->setVisible(true);
 	mainGame->dField.Clear();
 	mainGame->dInfo.isFirst = true;
@@ -137,24 +329,27 @@ void SingleMode::TrainingThread() {
 	mainGame->gMutex.unlock();
 
 	DuelClient::ClientAnalyze(startbuf, pbuf - startbuf);
-	start_duel(pduel, DUEL_SIMPLE_AI | config.policy);
 
-	std::vector<unsigned char> engineBuffer;
-	engineBuffer.resize(SIZE_MESSAGE_BUFFER);
-	is_closing = false;
-	is_continuing = true;
-	while (is_continuing) {
-		unsigned int result = process(pduel);
-		int len = result & PROCESSOR_BUFFER_LEN;
-		if (len > 0) {
-			if (len > (int)engineBuffer.size())
-				engineBuffer.resize(len);
-			get_message(pduel, engineBuffer.data());
-			is_continuing = SinglePlayAnalyze(engineBuffer.data(), len);
-		}
+	while(is_continuing) {
+		const auto& frame = training_duel->Step();
+		// Copy because undo may truncate history while a prompt waits.
+		auto messages = frame.messages;
+		const bool ended = (frame.result & PROCESSOR_END) != 0;
+		if(!messages.empty()) is_continuing = SinglePlayAnalyze(messages.data(), static_cast<unsigned int>(messages.size()));
+		if(ended) is_continuing = false;
 	}
-	end_duel(pduel);
+	{
+		std::lock_guard<std::mutex> lock(training_input_mutex);
+		training_waiting = training_presenting = training_can_undo = false;
+		training_response.clear();
+	}
+	training_duel.reset();
+	training_views.clear();
 	pduel = 0;
+	{
+		std::lock_guard<std::mutex> lock(mainGame->gMutex);
+		mainGame->btnTrainingUndo->setVisible(false);
+	}
 	is_training = false;
 
 	if (!is_closing) {
@@ -188,8 +383,14 @@ void SingleMode::StopPlay(bool is_exiting) {
 	mainGame->singleSignal.Set();
 }
 void SingleMode::SetResponse(unsigned char* resp, unsigned int len) {
-	if(!pduel)
+	if(is_training) {
+		std::lock_guard<std::mutex> lock(training_input_mutex);
+		if(!training_waiting || training_undo_requested || !len || len > SIZE_RETURN_VALUE || !training_response.empty()) return;
+		training_response.assign(resp, resp + len);
+		training_waiting = false;
 		return;
+	}
+	if(!pduel) return;
 	last_replay_response_size = last_replay.WriteResponse(resp, len);
 	set_responseb(pduel, resp);
 }
@@ -356,14 +557,12 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 		mainGame->dInfo.curMsg = BufferIO::Read<uint8_t>(pbuf);
 		switch (mainGame->dInfo.curMsg) {
 		case MSG_RETRY: {
-			if(last_replay_response_size) {
+			if(!is_training && last_replay_response_size) {
 				last_replay.RemoveData(last_replay_response_size);
 				last_replay_response_size = 0;
 			}
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_HINT: {
@@ -408,10 +607,8 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 8 + 2;
 			SinglePlayRefresh();
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_IDLECMD: {
@@ -429,38 +626,30 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 11 + 3;
 			SinglePlayRefresh();
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_EFFECTYN: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 12;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_YESNO: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 4;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_OPTION: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 4;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_CARD:
@@ -469,10 +658,8 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			pbuf += 3;
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 8;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_UNSELECT_CARD: {
@@ -482,20 +669,16 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			pbuf += count * 8;
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 8;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_CHAIN: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 9 + count * 14;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_PLACE:
@@ -503,24 +686,20 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			count = BufferIO::Read<uint8_t>(pbuf);
 			const uint32_t place_flag = BufferIO::Read<uint32_t>(pbuf);
-			unsigned char place_response[64]{};
+			unsigned char place_response[SIZE_RETURN_VALUE]{};
 			if(is_training && AutoTrainingPlace(player, count, place_flag, place_response)) {
-				set_responseb(pduel, place_response);
+				training_duel->Respond(place_response, count ? count * 3 : 3);
 				break;
 			}
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_POSITION: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 5;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_COUNTER: {
@@ -528,10 +707,8 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			pbuf += 4;
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 9;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SELECT_SUM: {
@@ -542,20 +719,16 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			pbuf += count * 11;
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 11;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_SORT_CARD: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += count * 7;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_CONFIRM_DECKTOP: {
@@ -630,11 +803,13 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			break;
 		}
 		case MSG_NEW_TURN: {
+			if(is_training) training_duel->BeginPhase();
 			player = BufferIO::Read<uint8_t>(pbuf);
 			DuelClient::ClientAnalyze(offset, pbuf - offset);
 			break;
 		}
 		case MSG_NEW_PHASE: {
+			if(is_training) training_duel->BeginPhase();
 			pbuf += 2;
 			DuelClient::ClientAnalyze(offset, pbuf - offset);
 			SinglePlayRefresh();
@@ -860,10 +1035,8 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 		}
 		case MSG_ROCK_PAPER_SCISSORS: {
 			player = BufferIO::Read<uint8_t>(pbuf);
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_HAND_RES: {
@@ -874,19 +1047,15 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 		case MSG_ANNOUNCE_RACE: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 5;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_ANNOUNCE_ATTRIB: {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 5;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_ANNOUNCE_CARD:
@@ -894,10 +1063,8 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			player = BufferIO::Read<uint8_t>(pbuf);
 			count = BufferIO::Read<uint8_t>(pbuf);
 			pbuf += 4 * count;
-			if(!DuelClient::ClientAnalyze(offset, pbuf - offset)) {
-				mainGame->singleSignal.Reset();
-				mainGame->singleSignal.Wait();
-			}
+			if(!AnalyzeInput(offset, pbuf - offset))
+				return is_continuing;
 			break;
 		}
 		case MSG_CARD_HINT: {
@@ -1039,6 +1206,7 @@ void SingleMode::SinglePlayReload() {
 	ReloadLocation(1, LOCATION_REMOVED, flag, queryBuffer);
 }
 uint32_t SingleMode::MessageHandler(intptr_t fduel, uint32_t type) {
+	if(is_training && training_duel && training_duel->Handle() && fduel != training_duel->Handle()) return 0; // Silent candidate replay.
 	char msgbuf[1024];
 	get_log_message(fduel, msgbuf);
 	mainGame->AddDebugMsg(msgbuf);

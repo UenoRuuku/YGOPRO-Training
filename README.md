@@ -66,13 +66,29 @@ The executable expects the usual YGOPro data next to it (or in the working direc
 
 `cards.cdb`, `script/`, `textures/`, `fonts/`, `sound/`, `strings.conf`, `lflist.conf`, `system.conf`, `deck/`, `expansions/`, `pics/`.
 
-The source repository only contains `cards.cdb`-less code; use the packaged runtime data to run it.
+The source repository only contains `cards.cdb`-less code; use the packaged runtime data to run it. Include `pics/` and `sound/` when preparing a Release folder. Sound effects require `enable_sound = 1` in `system.conf`; `sound_volume` controls their volume (0-100).
 
 ## Entry
 
 Normal launch shows Training / Deck / Exit.
 
 `YGOPro.exe --training` starts directly in the training setup screen.
+
+## Training undo
+
+During a training duel, the **返回上一步** button below Shuffle Hand rolls back the last whole operation. Summons, attacks, phase changes and effect activation (including its costs, targets and automatic opponent responses) form operations. For an opponent-started chain, the first manual player response is also a checkpoint. Automatic response skips do not create checkpoints.
+
+Undo is available while waiting for a player decision. Repeated undo is supported; making a new choice replaces the discarded future. This version has no redo, saved-session recovery or undo after the duel ends.
+
+The training worker records the initial seed, actual shuffled deck order, training rules, core message batches and every external response, including automatic placement. Undo silently replays a separate core and checks both messages and complete field queries before replacing the live duel. Failed or cancelled reconstruction preserves the current duel and its history. Reconstruction checks cancellation and a 30-second deadline between core calls; a single long-running script cannot be interrupted inside a core call.
+
+Headless integration tests use the repository's `cards.cdb` and `script/`, plus one controlled cost/selection fixture. They cover summon and placement, attack and damage, phase/turn changes, nested costs and targets, actual Reload shuffle/draw, initial shuffle, Ash training rules, opponent-started chains, invalid responses, repeated undo, branching, cancellation and divergent replay. With the Windows source-build dependencies installed:
+
+```powershell
+python tests\run_training_undo.py
+```
+
+This builds `TrainingUndoTests.exe` without opening the game window. The test project is opt-in through Premake's `--training-tests` option.
 
 ## Notes
 

@@ -1101,7 +1101,10 @@ bool Game::Initialize() {
 	btnBigCardClose->setVisible(false);
 	//leave/surrender/exit
 	btnLeaveGame = env->addButton(irr::core::rect<irr::s32>(205, 5, 295, 80), 0, BUTTON_LEAVE_GAME, L"");
+	btnTrainingUndo = env->addButton(irr::core::rect<irr::s32>(205, 270, 295, 305), 0, BUTTON_TRAINING_UNDO, L"\u8fd4\u56de\u4e0a\u4e00\u6b65");
+	btnTrainingUndo->setEnabled(false);
 	btnLeaveGame->setVisible(false);
+	btnTrainingUndo->setVisible(false);
 	//tip
 	stTip = env->addStaticText(L"", irr::core::rect<irr::s32>(0, 0, 150, 150), false, true, 0, -1, true);
 	stTip->setBackgroundColor(0xc0ffffff);
@@ -2486,6 +2489,7 @@ void Game::CloseDuelWindow() {
 	btnSideSort->setVisible(false);
 	btnSideReload->setVisible(false);
 	btnLeaveGame->setVisible(false);
+	btnTrainingUndo->setVisible(false);
 	btnSpectatorSwap->setVisible(false);
 	lstLog->clear();
 	logParam.clear();
@@ -2735,6 +2739,7 @@ void Game::OnResize() {
 	ResizeCmdMenu();
 
 	btnLeaveGame->setRelativePosition(Resize(205, 5, 295, 80));
+	btnTrainingUndo->setRelativePosition(Resize(205, 270, 295, 305));
 	wReplayControl->setRelativePosition(Resize(205, 143, 295, 273));
 	btnReplayStart->setRelativePosition(Resize(5, 5, 85, 25));
 	btnReplayPause->setRelativePosition(Resize(5, 5, 85, 25));

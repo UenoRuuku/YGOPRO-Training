@@ -1,0 +1,375 @@
+#include "../gframe/training_duel.h"
+#include "../ocgcore/ocgapi.h"
+#include "../ocgcore/duel.h"
+#include "../ocgcore/field.h"
+#include "../ocgcore/card.h"
+#include "../ocgcore/effect.h"
+#include <sqlite3.h>
+#include <algorithm>
+#include <cstring>
+#include <iostream>
+#include <stdexcept>
+#include <unordered_map>
+using namespace ygo;
+namespace {
+std::unordered_map<uint32_t, card_data> database;
+constexpr uint32_t NORMAL = 91152256, POT = 55144522, ASH = 14558127, RELOAD = 22589918, COST = 99000001;
+bool diverge = false;
+int logs = 0;
+void Check(bool condition, const std::string& message) {
+	if(!condition) throw std::runtime_error(message);
+}
+uint32_t ReadCard(uint32_t code, card_data* data) {
+	auto it = database.find(code);
+	if(it == database.end()) { data->clear(); return 0; }
+	*data = it->second;
+	if(diverge && code == NORMAL) data->attack += 1;
+	return 0;
+}
+uint32_t Log(intptr_t handle, uint32_t) {
+	char text[1024]{};
+	get_log_message(handle, text);
+	std::cerr << "CORE: " << text << '\n';
+	++logs;
+	return 0;
+}
+// A controlled fixture adds a mandatory LP + discard cost and a later target.
+// All other cards, scripts and AI decisions use the real database and scripts.
+uint8_t* ReadScript(const char* name, int* length) {
+	static const char fixture[] = R"lua(
+function c99000001.initial_effect(c)
+ local e=Effect.CreateEffect(c)
+ e:SetType(EFFECT_TYPE_ACTIVATE)
+ e:SetCode(EVENT_FREE_CHAIN)
+ e:SetCategory(CATEGORY_DRAW)
+ e:SetProperty(EFFECT_FLAG_CARD_TARGET)
+ e:SetCost(c99000001.cost)
+ e:SetTarget(c99000001.target)
+ e:SetOperation(c99000001.operation)
+ c:RegisterEffect(e)
+end
+function c99000001.cost(e,tp,eg,ep,ev,re,r,rp,chk)
+ if chk==0 then return Duel.CheckLPCost(tp,500) and Duel.IsExistingMatchingCard(Card.IsDiscardable,tp,LOCATION_HAND,0,2,e:GetHandler()) end
+ Duel.PayLPCost(tp,500)
+ local g=Duel.SelectMatchingCard(tp,Card.IsDiscardable,tp,LOCATION_HAND,0,1,1,e:GetHandler())
+ Duel.SendtoGrave(g,REASON_COST+REASON_DISCARD)
+end
+function c99000001.target(e,tp,eg,ep,ev,re,r,rp,chk,chkc)
+ if chkc then return chkc:IsLocation(LOCATION_HAND) end
+ if chk==0 then return true end
+ local g=Duel.SelectMatchingCard(tp,aux.TRUE,tp,LOCATION_HAND,0,1,1,e:GetHandler())
+ Duel.SetTargetCard(g)
+ Duel.SetOperationInfo(0,CATEGORY_DRAW,nil,0,tp,1)
+end
+function c99000001.operation(e,tp) Duel.Draw(tp,1,REASON_EFFECT) end
+)lua";
+	if(std::strstr(name, "c99000001.lua")) {
+		*length = static_cast<int>(sizeof(fixture) - 1);
+		return reinterpret_cast<uint8_t*>(const_cast<char*>(fixture));
+	}
+	return default_script_reader(name, length);
+}
+void LoadDatabase() {
+	sqlite3* db = nullptr;
+	Check(sqlite3_open_v2("cards.cdb", &db, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK, "Open local cards.cdb");
+	sqlite3_stmt* statement = nullptr;
+	Check(sqlite3_prepare_v2(db, "SELECT id,alias,setcode,type,atk,def,level,race,attribute FROM datas", -1, &statement, nullptr) == SQLITE_OK, "Read cards");
+	while(sqlite3_step(statement) == SQLITE_ROW) {
+		card_data data;
+		data.code = sqlite3_column_int(statement, 0);
+		data.alias = sqlite3_column_int(statement, 1);
+		write_setcode(data.setcode, sqlite3_column_int64(statement, 2));
+		data.type = sqlite3_column_int(statement, 3);
+		data.attack = sqlite3_column_int(statement, 4);
+		data.defense = sqlite3_column_int(statement, 5);
+		uint32_t level = sqlite3_column_int(statement, 6);
+		data.level = level & 0xff;
+		data.lscale = level >> 24;
+		data.rscale = (level >> 16) & 0xff;
+		data.race = sqlite3_column_int(statement, 7);
+		data.attribute = sqlite3_column_int(statement, 8);
+		if(data.type & TYPE_LINK) { data.link_marker = data.defense; data.defense = 0; }
+		database[data.code] = data;
+	}
+	sqlite3_finalize(statement);
+	sqlite3_close(db);
+	card_data fixture = database.at(POT);
+	fixture.code = COST;
+	fixture.alias = 0;
+	database[COST] = fixture;
+}
+TrainingConfig Config(std::vector<uint32_t> first = {NORMAL, NORMAL, NORMAL, NORMAL, NORMAL}) {
+	TrainingConfig config;
+	config.fixed_hand = true;
+	config.policy = DUEL_TRAINING_PASSIVE;
+	config.player_main = first;
+	for(int i = 0; i < 25; ++i) config.player_main.push_back(NORMAL);
+	config.opponent_main.assign(30, NORMAL);
+	return config;
+}
+std::array<uint32_t, SEED_COUNT> Seed() { return {{1,2,3,4,5,6,7,8}}; }
+field& Field(TrainingDuel& session) { return *reinterpret_cast<duel*>(session.Handle())->game_field; }
+void Respond(TrainingDuel& session, int32_t value) {
+	session.Respond(reinterpret_cast<uint8_t*>(&value), sizeof(value));
+}
+int Wait(TrainingDuel& session) {
+	for(int i = 0; i < 5000; ++i) {
+		const auto& frame = session.Step();
+		Check(frame.messages != std::vector<uint8_t>{MSG_RETRY}, "Unexpected MSG_RETRY");
+		Check(!(frame.result & PROCESSOR_END), "Unexpected end of duel");
+		if(frame.result & PROCESSOR_WAITING) {
+			auto& units = Field(session).core.units;
+			Check(!units.empty(), "Waiting without processor");
+			return units.front().type;
+		}
+	}
+	throw std::runtime_error("Exceeded processing budget");
+}
+void Answer(TrainingDuel& session, int type) {
+	auto unit = Field(session).core.units.front();
+	switch(type) {
+	case PROCESSOR_SELECT_CHAIN: Respond(session, -1); break;
+	case PROCESSOR_SELECT_EFFECTYN:
+	case PROCESSOR_SELECT_YESNO:
+	case PROCESSOR_SELECT_OPTION: Respond(session, 0); break;
+	case PROCESSOR_SELECT_POSITION: {
+		int positions = (unit.arg1 >> 16) & 15;
+		Respond(session, positions & -positions);
+		break;
+	}
+	case PROCESSOR_SELECT_PLACE:
+	case PROCESSOR_SELECT_DISFIELD: {
+		std::vector<uint8_t> response;
+		for(int bit = 0; bit < 32 && response.size() < static_cast<size_t>(unit.arg3 * 3); ++bit) {
+			if(static_cast<uint32_t>(unit.arg2) & (1u << bit)) continue;
+			int side = bit / 16, location = (bit % 16 >= 8) ? LOCATION_SZONE : LOCATION_MZONE;
+			response.push_back(static_cast<uint8_t>(side ? 1 - unit.arg1 : unit.arg1));
+			response.push_back(static_cast<uint8_t>(location));
+			response.push_back(static_cast<uint8_t>(bit % 8));
+		}
+		if(!unit.arg3) response.assign(3, 0);
+		Check(response.size() == static_cast<size_t>(std::max(1u, unit.arg3) * 3), "No legal placement");
+		session.Respond(response.data(), response.size());
+		break;
+	}
+	case PROCESSOR_SELECT_CARD: {
+		const uint8_t minimum = unit.arg2 & 0xff;
+		std::vector<uint8_t> response{minimum};
+		for(uint8_t i = 0; i < minimum; ++i) response.push_back(i);
+		session.Respond(response.data(), response.size());
+		break;
+	}
+	default: throw std::runtime_error("Unhandled prompt processor " + std::to_string(type));
+	}
+}
+void Idle(TrainingDuel& session) {
+	for(int i = 0; i < 200; ++i) {
+		int type = Wait(session);
+		if(type == PROCESSOR_SELECT_IDLECMD) return;
+		Answer(session, type);
+	}
+	throw std::runtime_error("Idle command not reached");
+}
+void Activate(TrainingDuel& session, uint32_t code) {
+	auto& chains = Field(session).core.select_chains;
+	for(size_t i = 0; i < chains.size(); ++i)
+		if(chains[i].triggering_effect->get_handler()->data.code == code) {
+			Respond(session, static_cast<int32_t>((i << 16) | 5));
+			return;
+		}
+	throw std::runtime_error("Activation unavailable: " + std::to_string(code));
+}
+void Undo(TrainingDuel& session, size_t target) {
+	std::string error;
+	Check(session.Undo(target, {}, error), "Undo failed: " + error);
+	Check(TrainingDuel::FieldState(session.Handle()) == session.Checkpoints().at(target).field, "Restored field mismatch");
+}
+void SummonBranchTest() {
+	TrainingDuel session(Config(), Seed()); session.Start(); Idle(session);
+	Check(session.UndoTarget() == TrainingDuel::NoCheckpoint, "Initial undo should be disabled");
+	size_t first = session.MarkCheckpoint();
+	Respond(session, 0); // normal summon, first legal monster
+	Idle(session);
+	Check(query_field_count(session.Handle(), 0, LOCATION_MZONE) == 1, "Normal summon did not resolve");
+	size_t second = session.MarkCheckpoint();
+	Respond(session, 3); // set a second monster (normally unavailable after normal summon)
+	const auto& retry = session.Step();
+	Check(retry.messages == std::vector<uint8_t>{MSG_RETRY}, "Expected invalid-command retry");
+	Check(session.RejectResponse(), "Reject invalid response");
+	Check(session.UndoTarget() == first, "Invalid response polluted undo history");
+	Respond(session, 7); // end phase/turn
+	Idle(session);
+	Check(Field(session).infos.turn_id >= 3, "Turn transition did not complete");
+	Undo(session, second);
+	Check(Field(session).infos.turn_id == 1 && query_field_count(session.Handle(), 0, LOCATION_MZONE) == 1, "Phase undo failed");
+	Check(session.UndoTarget() == first, "Consecutive undo target");
+	Undo(session, first);
+	Check(query_field_count(session.Handle(), 0, LOCATION_MZONE) == 0, "Summon was not undone");
+	Respond(session, 3); Idle(session); // new branch: set instead of summon
+	Check(Field(session).player[0].list_mzone[0] && Field(session).player[0].list_mzone[0]->current.position == POS_FACEDOWN_DEFENSE, "New branch not taken");
+	Check(session.Checkpoints().size() == 1, "Discarded future checkpoints retained");
+	Undo(session, first);
+	std::cout << "PASS summon, placement, phase/turn, retry, consecutive undo and branching\n";
+}
+void DrawShuffleTest() {
+	auto config = Config({RELOAD, POT, NORMAL, NORMAL, NORMAL});
+	// Include several distinct cards so shuffled deck and hand order are observable.
+	for(int i = 0; i < 8; ++i) config.player_main.push_back(i % 2 ? POT : RELOAD);
+	TrainingDuel session(config, Seed()); session.Start(); Idle(session);
+	size_t start = session.MarkCheckpoint();
+	Activate(session, RELOAD); Idle(session);
+	auto result = TrainingDuel::FieldState(session.Handle());
+	Undo(session, start);
+	Activate(session, RELOAD); Idle(session);
+	Check(TrainingDuel::FieldState(session.Handle()) == result, "Shuffle/draw RNG changed after undo");
+	auto after = session.MarkCheckpoint();
+	Respond(session, 0); Idle(session);
+	Undo(session, after); // Replay across actual shuffle/draw, not just restore before it.
+	std::cout << "PASS real Reload script, shuffle/draw determinism and replay across RNG\n";
+}
+void CostTest() {
+	TrainingDuel session(Config({COST, NORMAL, NORMAL, NORMAL, NORMAL}), Seed()); session.Start(); Idle(session);
+	auto start = session.MarkDecision(MSG_SELECT_IDLECMD, false);
+	Activate(session, COST);
+	bool at_target = false;
+	for(int i = 0; i < 100; ++i) {
+		int type = Wait(session);
+		if(type == PROCESSOR_SELECT_CARD && Field(session).player[0].lp == 7500
+				&& !Field(session).player[0].list_grave.empty()) { at_target = true; break; }
+		Check(session.MarkDecision(type == PROCESSOR_SELECT_CARD ? MSG_SELECT_CARD : MSG_SELECT_CHAIN,
+			type != PROCESSOR_SELECT_CARD) == TrainingDuel::NoCheckpoint, "Nested cost/auto response created operation");
+		Answer(session, type);
+	}
+	Check(at_target, "LP/discard cost and target fixture not reached");
+	Check(session.MarkDecision(MSG_SELECT_CARD, false) == TrainingDuel::NoCheckpoint
+		&& session.UndoTarget() == start, "Target selection split the operation");
+	Undo(session, start);
+	Check(Field(session).player[0].lp == 8000 && Field(session).player[0].list_grave.empty(), "Partial activation cost not undone");
+	Activate(session, COST); Idle(session);
+	Check(Field(session).player[0].lp == 7500, "Cost operation did not complete");
+	Undo(session, start);
+	std::cout << "PASS undo during target selection and after LP/discard cost resolution\n";
+}
+void HandTrapTest(uint8_t behavior, uint32_t target, bool expect_negate) {
+	auto config = Config({POT, NORMAL, NORMAL, NORMAL, NORMAL});
+	config.opponent_main[0] = ASH;
+	config.policy = DUEL_TRAINING_RULES | DUEL_TRAINING_PASSIVE;
+	config.rules.push_back({ASH, target, behavior, 0xff, 0});
+	TrainingDuel session(config, Seed()); session.Start(); Idle(session);
+	auto start = session.MarkCheckpoint();
+	size_t hand = Field(session).player[0].list_hand.size();
+	Activate(session, POT); Idle(session);
+	Check(Field(session).player[0].list_hand.size() == hand - 1 + (expect_negate ? 0 : 2), "Training hand trap decision differs");
+	Check(query_field_count(session.Handle(), 1, LOCATION_GRAVE) == (expect_negate ? 1 : 0), "Ash cost differs");
+	auto after = session.MarkCheckpoint();
+	Respond(session, 0); Idle(session);
+	Undo(session, after); // Candidate must reproduce the opponent's decision and chain.
+	Undo(session, start);
+	Check(query_field_count(session.Handle(), 1, LOCATION_GRAVE) == 0, "Opponent hand trap not restored");
+	std::cout << "PASS Ash training rule " << static_cast<int>(behavior) << ", negate=" << expect_negate << '\n';
+}
+void AttackTest() {
+	TrainingDuel session(Config(), Seed()); session.Start(); Idle(session);
+	session.MarkCheckpoint(); Respond(session, 0); Idle(session);
+	Respond(session, 7); Idle(session); // Reach our second turn with a monster.
+	auto main_phase = session.MarkCheckpoint();
+	Respond(session, 6); // enter battle phase
+	int type = Wait(session);
+	for(int i = 0; type != PROCESSOR_SELECT_BATTLECMD && i < 100; ++i) {
+		Answer(session, type); type = Wait(session);
+	}
+	Check(type == PROCESSOR_SELECT_BATTLECMD, "Battle command unavailable");
+	auto attack = session.MarkCheckpoint();
+	int lp = Field(session).player[1].lp;
+	Respond(session, 1); // attack with first monster
+	type = Wait(session);
+	for(int i = 0; type != PROCESSOR_SELECT_BATTLECMD && i < 100; ++i) {
+		Answer(session, type); type = Wait(session);
+	}
+	Check(Field(session).player[1].lp < lp, "Attack caused no damage");
+	Undo(session, attack);
+	Check(Field(session).player[1].lp == lp && Field(session).core.attackable_cards.size() == 1, "Attack/LP/attack availability not restored");
+	Undo(session, main_phase);
+	Check(Field(session).infos.phase == PHASE_MAIN1, "Battle phase transition not undone");
+	std::cout << "PASS attack, damage, attack availability and battle phase undo\n";
+}
+void InitialShuffleTest() {
+	auto config = Config({POT, RELOAD, NORMAL, NORMAL, NORMAL});
+	config.fixed_hand = false;
+	TrainingDuel first(config, Seed()); first.Start(); Idle(first);
+	auto state = TrainingDuel::FieldState(first.Handle());
+	TrainingDuel second(config, Seed()); second.Start(); Idle(second);
+	Check(TrainingDuel::FieldState(second.Handle()) == state, "Initial shuffled order not reproducible");
+	std::cout << "PASS shuffled initial setup with fixed seed\n";
+}
+void OpponentChainDecisionTest() {
+	auto config = Config({ASH, NORMAL, NORMAL, NORMAL, NORMAL});
+	config.opponent_main.assign(30, POT);
+	config.policy = DUEL_TRAINING_AUTO_ACTIVATE;
+	TrainingDuel session(config, Seed()); session.Start(); Idle(session);
+	session.MarkDecision(MSG_SELECT_IDLECMD, false);
+	Respond(session, 7);
+	bool found = false;
+	for(int i = 0; i < 200; ++i) {
+		int type = Wait(session);
+		if(type == PROCESSOR_SELECT_CHAIN && Field(session).infos.turn_player == 1
+			&& !Field(session).core.select_chains.empty()) { found = true; break; }
+		Answer(session, type);
+	}
+	Check(found, "Opponent-started chain response not reached");
+	session.BeginPhase(); // Same reset as SinglePlayAnalyze on the new turn/phase.
+	auto decision = session.MarkDecision(MSG_SELECT_CHAIN, false);
+	Check(decision != TrainingDuel::NoCheckpoint && !Field(session).core.current_chain.empty(), "First response checkpoint missing");
+	Respond(session, -1); // decline Ash, next Pot gives another response
+	int type = Wait(session);
+	for(int i = 0; type != PROCESSOR_SELECT_CHAIN && i < 200; ++i) {
+		Answer(session, type); type = Wait(session);
+	}
+	Check(session.UndoTarget() == decision, "Opponent response undo target differs");
+	Undo(session, decision);
+	Check(!Field(session).core.current_chain.empty() && Field(session).infos.turn_player == 1,
+		"Opponent chain/pending response not restored");
+	Respond(session, 0); // Change the decision: activate Ash this time.
+	std::cout << "PASS opponent-started chain and first player response checkpoint\n";
+}
+void FailureTest() {
+	TrainingDuel session(Config(), Seed()); session.Start(); Idle(session);
+	auto first = session.MarkCheckpoint(); Respond(session, 0); Idle(session);
+	auto original = session.Handle();
+	auto state = TrainingDuel::FieldState(original);
+	auto frame_count = session.Frames().size();
+	std::string error;
+	Check(!session.Undo(first, [] { return true; }, error), "Cancelled undo succeeded");
+	Check(!error.empty() && session.Handle() == original && TrainingDuel::FieldState(original) == state, "Cancellation changed live duel");
+	diverge = true;
+	Check(!session.Undo(first, {}, error), "Divergent replay succeeded");
+	diverge = false;
+	Check(!error.empty() && session.Handle() == original && session.Frames().size() == frame_count
+		&& TrainingDuel::FieldState(original) == state, "Divergence changed live duel/history");
+	// Exit/cancel can also happen partway through replay.
+	int calls = 0;
+	Check(!session.Undo(first, [&calls] { return ++calls > 3; }, error), "Mid-replay cancellation succeeded");
+	Check(session.Handle() == original && TrainingDuel::FieldState(original) == state, "Mid-replay cancellation changed live duel");
+	Undo(session, first);
+	Respond(session, 3); Idle(session);
+	std::cout << "PASS cancellation, mid-replay cancellation, divergence and continued play\n";
+}
+}
+int main() {
+	try {
+		LoadDatabase();
+		set_card_reader(ReadCard); set_script_reader(ReadScript); set_message_handler(Log);
+		SummonBranchTest(); DrawShuffleTest(); CostTest(); AttackTest(); InitialShuffleTest();
+		HandTrapTest(TRAINING_BEHAVIOR_LEGAL, 0, true);
+		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, POT, true);
+		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, RELOAD, false);
+		HandTrapTest(TRAINING_BEHAVIOR_SUMMON, NORMAL, false);
+		OpponentChainDecisionTest(); FailureTest();
+		Check(logs == 0, "Card script errors occurred");
+		std::cout << "ALL TRAINING UNDO TESTS PASSED\n";
+		return 0;
+	} catch(const std::exception& exception) {
+		std::cerr << "FAIL: " << exception.what() << '\n';
+		return 1;
+	}
+}

@@ -4,29 +4,17 @@
 #include <cstdint>
 #include <vector>
 #include "replay.h"
+#include "training_duel.h"
+#include <atomic>
 
 namespace ygo {
-
-struct TrainingConfig {
-	std::vector<uint32_t> player_main;
-	std::vector<uint32_t> player_extra;
-	std::vector<uint32_t> opponent_main;
-	std::vector<uint32_t> opponent_extra;
-	std::vector<training_rule> rules;
-	int start_lp = 8000;
-	int start_hand = 5;
-	int opponent_start_hand = 5;
-	int draw_count = 1;
-	bool fixed_hand = false;
-	uint32_t policy = 0;
-};
 
 class SingleMode {
 private:
 	static intptr_t pduel;
-	static bool is_closing;
-	static bool is_continuing;
-	static bool is_training;
+	static std::atomic<bool> is_closing;
+	static std::atomic<bool> is_continuing;
+	static std::atomic<bool> is_training;
 	static void ReloadLocation(int player, int location, int flag, std::vector<unsigned char>& queryBuffer);
 
 public:
@@ -35,6 +23,9 @@ public:
 	static void StopPlay(bool is_exiting = false);
 	static void SetResponse(unsigned char* resp, unsigned int len);
 	static void SinglePlayThread();
+	static void RequestTrainingUndo();
+	static bool IsTrainingBusy();
+	static bool AnalyzeInput(unsigned char* msg, size_t length);
 	static void TrainingThread();
 	static bool SinglePlayAnalyze(unsigned char* msg, unsigned int len);
 	

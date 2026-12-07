@@ -33,6 +33,12 @@ public:
 	static void ClientThread();
 	static void HandleSTOCPacketLan(unsigned char* data, size_t len);
 	static bool ClientAnalyze(unsigned char* msg, size_t len);
+	struct PromptState {
+		int select_hint, select_unselect_hint, last_select_hint;
+		wchar_t event_string[256];
+	};
+	static PromptState SavePromptState();
+	static void RestorePromptState(const PromptState& state);
 	static void SwapField();
 	static void SetResponseI(int32_t respI);
 	static void SetResponseB(void* respB, size_t len);

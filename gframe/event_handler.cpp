@@ -17,6 +17,15 @@ namespace ygo {
 bool ClientField::OnEvent(const irr::SEvent& event) {
 	if(OnCommonEvent(event))
 		return false;
+	if(SingleMode::IsTrainingBusy()
+		&& !(mainGame->dInfo.curMsg == MSG_CONFIRM_CARDS && mainGame->wCardSelect->isVisible())) {
+		// Core resolution can wait for a display-only acknowledgement.
+		const bool button = event.EventType == irr::EET_GUI_EVENT
+			&& event.GUIEvent.EventType == irr::gui::EGET_BUTTON_CLICKED;
+		const int id = button ? event.GUIEvent.Caller->getID() : -1;
+		if(id != BUTTON_LEAVE_GAME && id != BUTTON_MSG_OK
+			&& !(id == BUTTON_CARD_SEL_OK && mainGame->dInfo.curMsg == MSG_CONFIRM_CARDS)) return false;
+	}
 	switch(event.EventType) {
 	case irr::EET_GUI_EVENT: {
 		if(mainGame->fadingList.size())
@@ -92,6 +101,11 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 					ReplayMode::SwapField();
 				else if(mainGame->dInfo.player_type == 7)
 					DuelClient::SwapField();
+				break;
+			}
+			case BUTTON_TRAINING_UNDO: {
+				SingleMode::RequestTrainingUndo();
+				mainGame->btnTrainingUndo->setEnabled(false);
 				break;
 			}
 			case BUTTON_REPLAY_UNDO: {

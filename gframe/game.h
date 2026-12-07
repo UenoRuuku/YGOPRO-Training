@@ -735,6 +735,7 @@ public:
 	irr::gui::IGUIButton* btnReplaySwap{};
 	//surrender/leave
 	irr::gui::IGUIButton* btnLeaveGame{};
+	irr::gui::IGUIButton* btnTrainingUndo{};
 	//swap
 	irr::gui::IGUIButton* btnSpectatorSwap{};
 	//chain control
@@ -883,6 +884,7 @@ extern Game* mainGame;
 #define BUTTON_TRAINING_SEARCH_GO	425
 #define BUTTON_TRAINING_SEARCH_OK	426
 #define BUTTON_TRAINING_SEARCH_CANCEL	427
+#define BUTTON_TRAINING_UNDO			428
 #define BUTTON_CHAIN_IGNORE			264
 #define BUTTON_CHAIN_ALWAYS			265
 #define BUTTON_CHAIN_WHENAVAIL		266

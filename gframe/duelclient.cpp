@@ -1010,6 +1010,19 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, size_t len) {
 	}
 	}
 }
+DuelClient::PromptState DuelClient::SavePromptState() {
+	PromptState state{select_hint, select_unselect_hint, last_select_hint, {}};
+	std::copy(std::begin(event_string), std::end(event_string), state.event_string);
+	return state;
+}
+void DuelClient::RestorePromptState(const PromptState& state) {
+	select_hint = state.select_hint;
+	select_unselect_hint = state.select_unselect_hint;
+	last_select_hint = state.last_select_hint;
+	std::copy(std::begin(state.event_string), std::end(state.event_string), event_string);
+	last_successful_msg_length = 0;
+}
+
 // Analyze STOC_GAME_MSG packet
 bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 	unsigned char* pbuf = msg;

@@ -19,6 +19,21 @@ ClientField::ClientField() {
 }
 ClientField::~ClientField() = default;
 void ClientField::Clear() {
+	selectable_cards.clear();
+	selected_cards.clear();
+	selectsum_cards.clear();
+	selectsum_all.clear();
+	display_cards.clear();
+	conti_cards.clear();
+	activatable_descs.clear();
+	select_options.clear();
+	select_options_index.clear();
+	sort_list.clear();
+	declare_opcodes.clear();
+	command_card = attacker = attack_target = nullptr;
+	current_chain = ChainInfo{};
+	last_chain = false;
+	select_ready = select_panalmode = select_continuous = false;
 	for(int i = 0; i < 2; ++i) {
 		deck[i].clear();
 		hand[i].clear();
