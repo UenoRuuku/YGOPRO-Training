@@ -2,6 +2,7 @@
 #include "config.h"
 #include "game.h"
 #include "resource_manager.h"
+#include "training_setup.h"
 #include "CGUITTFont.h"
 #include "file_system.h"
 #include "image_manager.h"
@@ -1221,6 +1222,8 @@ void Game::MainLoop() {
 		appearance->SetShellVisible(!dInfo.isStarted && !is_building);
 		driver->beginScene(true, true, irr::video::SColor(0, 0, 0, 0));
 		gMutex.lock();
+		imageManager.UpdateTextures();
+		if(showingcode) imgCard->setImage(imageManager.GetTexture(showingcode,true));
 		if(dInfo.isStarted) {
 			if(dInfo.isFinished && showcardcode == 1)
 				soundManager.PlayBGM(BGM_WIN);
@@ -1331,6 +1334,7 @@ void Game::MainLoop() {
 		SingleMode::StopPlay(true);
 	std::this_thread::sleep_for(std::chrono::milliseconds(500));
 	SaveConfig();
+	imageManager.ClearTexture();
 	appearance.reset();
 	device->drop();
 }
@@ -1916,7 +1920,11 @@ bool Game::StartTrainingFromSetup() {
 	config.opponent_main = opponent_hand;
 	while(config.opponent_main.size() < 40)
 		config.opponent_main.push_back(89631139);
-	config.opponent_extra.clear();
+	config.opponent_extra = BuildTrainingOpponentExtra(dataManager.GetDataTable());
+	if(config.opponent_extra.size() != 15) {
+		env->addMessageBox(L"训练设置", L"当前卡库中可用的无效果额外怪兽不足，无法组成15张额外卡组。");
+		return false;
+	}
 	config.policy = DUEL_TRAINING_PASSIVE;
 	std::map<uint32_t, int> copy_index;
 	for(int i = 0; i < TRAINING_HAND_CHECKBOX_COUNT; ++i) {

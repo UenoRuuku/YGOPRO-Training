@@ -2,8 +2,7 @@
 #define IMAGEMANAGER_H
 
 #include <unordered_map>
-#include <queue>
-#include <mutex>
+#include "card_image_loader.h"
 #include <irrTypes.h>
 
 namespace irr {
@@ -23,7 +22,10 @@ namespace ygo {
 class ImageManager {
 private:
 	irr::video::ITexture* addTexture(const char* name, irr::video::IImage* srcimg, irr::s32 width, irr::s32 height);
+	CardImageLoader loader{[this](const CardImageLoader::Request& request) { return DecodeCardImage(request); }};
+	CardImageLoader::Image DecodeCardImage(const CardImageLoader::Request& request);
 public:
+	void UpdateTextures();
 	bool Initial();
 	void SetDevice(irr::IrrlichtDevice* dev);
 	void ClearTexture();
@@ -36,17 +38,12 @@ public:
 	irr::video::ITexture* GetTextureThumb(int code);
 	irr::video::ITexture* GetTextureField(int code);
 	irr::video::ITexture* GetTextureButton(int code, bool defense = false);
-	static void LoadThumbThread();
 
 	std::unordered_map<int, irr::video::ITexture*> tMap[2];
 	std::unordered_map<int, irr::video::ITexture*> tThumb;
 	std::unordered_map<int, irr::video::ITexture*> tFields;
 	std::unordered_map<int, irr::video::ITexture*> tButton;
 	std::unordered_map<int, irr::video::ITexture*> tButtonDefense;
-	std::unordered_map<int, irr::video::IImage*> tThumbLoading;
-	std::queue<int> tThumbLoadingCodes;
-	std::mutex tThumbLoadingMutex;
-	bool tThumbLoadingThreadRunning;
 	irr::IrrlichtDevice* device;
 	irr::video::IVideoDriver* driver;
 	irr::io::IFileSystem* irrFileSystem;

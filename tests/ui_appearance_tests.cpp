@@ -1,6 +1,7 @@
 #include "../gframe/duel_view.h"
 #include "../gframe/materials.h"
 #include "../gframe/ui_appearance.h"
+#include "../irrlicht/source/Irrlicht/CNullDriver.h"
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -12,6 +13,26 @@ bool contains(core::recti parent,core::recti child) {
     return child.UpperLeftCorner.X>=parent.UpperLeftCorner.X && child.UpperLeftCorner.Y>=parent.UpperLeftCorner.Y
         && child.LowerRightCorner.X<=parent.LowerRightCorner.X && child.LowerRightCorner.Y<=parent.LowerRightCorner.Y;
 }
+class CountingDriver : public video::CNullDriver {
+public:
+    explicit CountingDriver(io::IFileSystem* fs):CNullDriver(fs,{1024,640}) {}
+    int batches=0,rectangles=0;core::recti clip{0,0,1024,640};bool valid=true;
+    using video::CNullDriver::draw2DRectangle;
+    void draw2DRectangle(video::SColor color,const core::recti& rect,const core::recti* clipping=nullptr) override {
+        ++rectangles;CNullDriver::draw2DRectangle(color,rect,clipping);
+    }
+    void draw2DVertexPrimitiveList(const void* raw,u32 count,const void* rawIndices,u32 primitives,
+        video::E_VERTEX_TYPE type=video::EVT_STANDARD,scene::E_PRIMITIVE_TYPE primitive=scene::EPT_TRIANGLES,
+        video::E_INDEX_TYPE indexType=video::EIT_16BIT) override {
+        ++batches;
+        auto* vertices=static_cast<const video::S3DVertex*>(raw);auto* indices=static_cast<const u16*>(rawIndices);
+        valid=valid && type==video::EVT_STANDARD && primitive==scene::EPT_TRIANGLES && indexType==video::EIT_16BIT;
+        for(u32 i=0;i<count;++i) valid=valid && vertices[i].Pos.X>=clip.UpperLeftCorner.X && vertices[i].Pos.X<=clip.LowerRightCorner.X
+            && vertices[i].Pos.Y>=clip.UpperLeftCorner.Y && vertices[i].Pos.Y<=clip.LowerRightCorner.Y;
+        for(u32 i=0;i<primitives*3;++i) valid=valid && indices[i]<count;
+        CNullDriver::draw2DVertexPrimitiveList(raw,count,rawIndices,primitives,type,primitive,indexType);
+    }
+};
 int main() {
     try {
         std::filesystem::create_directories("build-tools");
@@ -102,6 +123,19 @@ int main() {
             check(!menu->getDrawTitlebar() && !training->getDrawTitlebar(),"Minimal panels omit legacy titlebars");
             std::cout<<"PASS transparent phase and labels, filled panels, Classic default, repeated switches and headless draw\n";
         }
+        auto* counter=new CountingDriver(env->getFileSystem());
+        {
+            UiAppearance appearance(env,counter);
+            appearance.DrawPanel({20,20,200,120});
+            check(counter->batches==2 && counter->rectangles==0 && counter->valid,"Rounded field panel uses two batched draws instead of forty strip draws");
+            counter->batches=0;counter->clip={40,40,180,100};
+            appearance.Apply(true);
+            env->getSkin()->draw3DSunkenPane(nullptr,video::SColor(0xffffffff),false,true,{20,20,200,120},&counter->clip);
+            check(counter->batches==2 && counter->valid,"Batched rounded geometry honors GUI clipping and valid indices");
+            appearance.Apply(false);
+        }
+        counter->drop();
+        std::cout<<"PASS rounded panel submissions reduced from 40 to 2, clipped geometry and valid indices\n";
         for(auto viewport:{core::dimension2du(640,480),{800,500},{1024,640},{1280,720},{1920,1080},{2560,1080}}) {
             DuelView view(viewport);
             auto bounds=[&](core::vector3df a,core::vector3df b) {

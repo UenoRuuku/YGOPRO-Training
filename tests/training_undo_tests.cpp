@@ -1,4 +1,5 @@
 #include "../gframe/training_duel.h"
+#include "../gframe/training_setup.h"
 #include "../gframe/replay.h"
 #include "../gframe/resource_manager.h"
 #include <fstream>
@@ -206,6 +207,39 @@ void Undo(TrainingDuel& session, size_t target) {
 	Check(TrainingDuel::FieldState(session.Handle()) == session.Checkpoints().at(target).field, "Restored field mismatch");
 }
 void VerifySavedReplay(TrainingDuel& session, const char* label);
+void ExtraDeckTest() {
+    auto extra=BuildTrainingOpponentExtra(database);
+    Check(extra.size()==15,"Opponent must receive fifteen vanilla extra monsters");
+    std::unordered_map<uint32_t,int> copies;
+    for(auto code:extra) {
+        const auto& data=database.at(code);
+        Check((data.type&TYPE_MONSTER) && (data.type&(TYPE_FUSION|TYPE_SYNCHRO|TYPE_XYZ|TYPE_LINK))
+            && !(data.type&(TYPE_EFFECT|TYPE_PENDULUM|TYPE_TOKEN)) && !data.alias,"Opponent extra contains an invalid/effect monster");
+        Check(++copies[code]<=3,"Opponent extra exceeds three copies");
+    }
+    auto config=Config();config.player_extra={extra.front(),extra.back()};config.opponent_extra=extra;
+    TrainingDuel session(config,Seed());session.Start();Idle(session);
+    Check(query_field_count(session.Handle(),0,LOCATION_EXTRA)==2,"Player extra was lost at startup");
+    Check(query_field_count(session.Handle(),1,LOCATION_EXTRA)==15,"Opponent extra was not loaded");
+    // This is the initial query used by the client to replace MSG_START's anonymous cards.
+    unsigned char buffer[0x10000]{};
+    int length=query_field_card(session.Handle(),0,LOCATION_EXTRA,0x181fff,buffer,0);
+    size_t offset=0,index=0;
+    while(offset<(size_t)length) {
+        int32_t size=0,flags=0;uint32_t code=0;
+        std::memcpy(&size,buffer+offset,4);std::memcpy(&flags,buffer+offset+4,4);
+        Check(size>=12 && offset+size<=(size_t)length && (flags&QUERY_CODE),"Startup extra query must contain visible card codes");
+        std::memcpy(&code,buffer+offset+8,4);
+        Check(code==Field(session).player[0].list_extra.at(index)->data.code,"Startup extra query lost a player card identity");
+        Check(Field(session).player[0].list_extra.at(index)->current.position&POS_FACEDOWN,"Browsing must not change core extra positions");
+        offset+=size;++index;
+    }
+    Check(index==2,"Both player extra cards must be readable");
+    auto checkpoint=session.MarkCheckpoint();Respond(session,0);Idle(session);Undo(session,checkpoint);
+    Check(query_field_count(session.Handle(),1,LOCATION_EXTRA)==15,"Undo lost opponent extra cards");
+    Respond(session,3);Idle(session);VerifySavedReplay(session,"visible local extra and fifteen vanilla opponent extra cards");
+    std::cout<<"PASS startup extra card identities, vanilla opponent extra, undo and replay\n";
+}
 void SummonBranchTest() {
 	TrainingDuel session(Config(), Seed()); session.Start(); Idle(session);
 	Check(session.UndoTarget() == TrainingDuel::NoCheckpoint, "Initial undo should be disabled");
@@ -490,7 +524,7 @@ int main(int argc,char** argv) {
         }
 		LoadDatabase();
 		set_card_reader(ReadCard); set_script_reader(ReadScript); set_message_handler(Log);
-		SummonBranchTest(); DrawShuffleTest(); CostTest(); AttackTest(); InitialShuffleTest();
+		ExtraDeckTest(); SummonBranchTest(); DrawShuffleTest(); CostTest(); AttackTest(); InitialShuffleTest();
 		HandTrapTest(TRAINING_BEHAVIOR_LEGAL, 0, true);
 		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, POT, true);
 		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, RELOAD, false);

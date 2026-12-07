@@ -2,7 +2,7 @@
 #include "resource_manager.h"
 #include "image_utility.h"
 #include "game.h"
-#include <thread>
+#include <chrono>
 
 namespace ygo {
 
@@ -19,7 +19,6 @@ bool ImageManager::Initial() {
 	tUnknownThumb = nullptr;
 	tBigPicture = nullptr;
 	tLoading = nullptr;
-	tThumbLoadingThreadRunning = false;
 	tAct = driver->getTexture("textures/act.png");
 	tAttack = driver->getTexture("textures/attack.png");
 	tChain = driver->getTexture("textures/chain.png");
@@ -53,6 +52,7 @@ void ImageManager::SetDevice(irr::IrrlichtDevice* dev) {
 	irrFileSystem = dev->getFileSystem();
 }
 void ImageManager::ClearTexture() {
+	loader.Reset();
 	for(auto tit = tMap[0].begin(); tit != tMap[0].end(); ++tit) {
 		if(tit->second)
 			driver->removeTexture(tit->second);
@@ -87,12 +87,6 @@ void ImageManager::ClearTexture() {
 	tFields.clear();
 	tButton.clear();
 	tButtonDefense.clear();
-	tThumbLoadingMutex.lock();
-	tThumbLoading.clear();
-	while(!tThumbLoadingCodes.empty())
-		tThumbLoadingCodes.pop();
-	tThumbLoadingThreadRunning = false;
-	tThumbLoadingMutex.unlock();
 }
 void ImageManager::ResizeTexture() {
 	irr::s32 imgWidth = CARD_IMG_WIDTH * mainGame->xScale;
@@ -120,9 +114,9 @@ void ImageManager::ResizeTexture() {
 	driver->removeTexture(tUnknownThumb);
 	driver->removeTexture(tLoading);
 	tLoading = GetTextureFromFile(coverFiles[0], imgWidthThumb, imgHeightThumb);
-	if(!tLoading && mainGame->gameConf.use_image_load_background_thread) {
+	if(!tLoading) {
 		// If the cover image is missing, create a blank texture instead.
-		// tLoading is used as a sentinel value when loading thumbnails, so it must not be null.
+		// Keep a visible placeholder available while thumbnails are decoded.
 		irr::video::IImage* blankImg = driver->createImage(irr::video::ECF_A8R8G8B8, irr::core::dimension2d<irr::u32>(imgWidthThumb, imgHeightThumb));
 		blankImg->fill(0);
 		tLoading = driver->addTexture("textures/loading", blankImg);
@@ -214,14 +208,8 @@ irr::video::ITexture* ImageManager::GetTextureFromFile(const char* file, irr::s3
  * @return Image pointer. Must be dropped after use.
  */
 irr::video::IImage* ImageManager::GetImage(int code, irr::s32 targetWidth, irr::s32 targetHeight) {
-	char file[256];
-	mysnprintf(file, "expansions/pics/%d.jpg", code);
-	auto reader = irrFileSystem->createAndOpenFile(file);
-	if(reader == nullptr) {
-		mysnprintf(file, "pics/%d.jpg", code);
-		reader = irrFileSystem->createAndOpenFile(file);
-	}
-	if(reader == nullptr) reader = resources.OpenPicture(code);
+	// Serialize archive reads with core script loading; decode only detached memory readers.
+	auto reader = resources.OpenPicture(code,false,irrFileSystem);
 	if(reader == nullptr)
 		return nullptr;
 	irr::video::IImage* img = ImageUtility::LoadJpegImage(driver, reader, targetWidth, targetHeight);
@@ -261,9 +249,8 @@ irr::video::ITexture* ImageManager::GetTexture(int code, bool fit) {
 	}
 	auto tit = tMap[fit ? 1 : 0].find(code);
 	if(tit == tMap[fit ? 1 : 0].end()) {
-		irr::video::ITexture* texture = GetTexture(code, width, height);
-		tMap[fit ? 1 : 0][code] = texture;
-		return (texture == nullptr) ? (fit ? tUnknownFit : tUnknown) : texture;
+		loader.Enqueue({code,fit ? 1 : 0,width,height});
+		return fit ? tUnknownFit : tUnknown;
 	}
 	if(tit->second)
 		return tit->second;
@@ -291,96 +278,44 @@ irr::video::ITexture* ImageManager::GetBigPicture(int code, float zoom) {
 	tBigPicture = addTexture(name, img, origsize.Width * zoom, origsize.Height * zoom);
 	return tBigPicture;
 }
-void ImageManager::LoadThumbThread() {
-	while(true) {
-		imageManager.tThumbLoadingMutex.lock();
-		imageManager.tThumbLoadingThreadRunning = !imageManager.tThumbLoadingCodes.empty();
-		if(!imageManager.tThumbLoadingThreadRunning) {
-			imageManager.tThumbLoadingMutex.unlock();
-			break;
-		}
-		int code = imageManager.tThumbLoadingCodes.front();
-		imageManager.tThumbLoadingCodes.pop();
-		imageManager.tThumbLoadingMutex.unlock();
-		const int width = CARD_THUMB_WIDTH * mainGame->xScale;
-		const int height = CARD_THUMB_HEIGHT * mainGame->yScale;
-		irr::video::IImage* img = imageManager.GetImage(code, width, height);
-		if(img != nullptr) {
-			if(img->getDimension() == irr::core::dimension2d<irr::u32>(width, height)) {
-				imageManager.tThumbLoadingMutex.lock();
-				if(imageManager.tThumbLoadingThreadRunning)
-					imageManager.tThumbLoading[code] = img;
-				else
-					img->drop();
-				imageManager.tThumbLoadingMutex.unlock();
-			} else {
-				irr::video::IImage *destimg = imageManager.driver->createImage(img->getColorFormat(), irr::core::dimension2d<irr::u32>(width, height));
-				ImageUtility::Resize(img, destimg, mainGame->gameConf.use_image_scale_multi_thread);
-				img->drop();
-				imageManager.tThumbLoadingMutex.lock();
-				if(imageManager.tThumbLoadingThreadRunning)
-					imageManager.tThumbLoading[code] = destimg;
-				else
-					destimg->drop();
-				imageManager.tThumbLoadingMutex.unlock();
-			}
-		} else {
-			imageManager.tThumbLoadingMutex.lock();
-			if(imageManager.tThumbLoadingThreadRunning)
-				imageManager.tThumbLoading[code] = nullptr;
-			imageManager.tThumbLoadingMutex.unlock();
-		}
-	}
+CardImageLoader::Image ImageManager::DecodeCardImage(const CardImageLoader::Request& request) {
+    CardImageLoader::Image image(GetImage(request.code,request.width,request.height));
+    if(image && image->getDimension()!=irr::core::dimension2du(request.width,request.height)) {
+        CardImageLoader::Image resized(driver->createImage(image->getColorFormat(),irr::core::dimension2du(request.width,request.height)));
+        if(!resized) return {};
+        ImageUtility::Resize(image.get(),resized.get(),false);
+        image=std::move(resized);
+    }
+    return image;
 }
-/**
- * Load managed card thumbnail texture.
- * @return Texture pointer. Should NOT be removed nor dropped.
- */
+void ImageManager::UpdateTextures() {
+    // Upload at most two images and stop after 2ms, keeping large decks out of one frame.
+    const auto start=std::chrono::steady_clock::now();
+    CardImageLoader::Result result;
+    for(int count=0;count<2 && loader.Take(result);++count) {
+        auto& r=result.request;
+        irr::video::ITexture* texture=nullptr;
+        if(result.image) {
+            char name[128];mysnprintf(name,"pics/%d/async_%d_%d_%d",r.code,r.slot,r.width,r.height);
+            texture=driver->addTexture(name,result.image.get());
+        }
+        (r.slot==2 ? tThumb : tMap[r.slot])[r.code]=texture;
+        result.image.reset();
+        if(std::chrono::steady_clock::now()-start>=std::chrono::milliseconds(2)) break;
+    }
+}
+/** Load thumbnails without decoding on the render thread when background loading is enabled. */
 irr::video::ITexture* ImageManager::GetTextureThumb(int code) {
-	if(code == 0)
-		return tUnknownThumb;
-	auto tit = tThumb.find(code);
-	if(tit == tThumb.end() && !mainGame->gameConf.use_image_load_background_thread) {
-		int width = CARD_THUMB_WIDTH * mainGame->xScale;
-		int height = CARD_THUMB_HEIGHT * mainGame->yScale;
-		irr::video::ITexture* texture = GetTexture(code, width, height);
-		tThumb[code] = texture;
-		return (texture == nullptr) ? tUnknownThumb : texture;
-	}
-	if(tit == tThumb.end() || tit->second == tLoading) {
-		// textures must be added in the main thread which handle OpenGL context
-		imageManager.tThumbLoadingMutex.lock();
-		auto lit = tThumbLoading.find(code);
-		if(lit != tThumbLoading.end()) {
-			if(lit->second != nullptr) {
-				char textureName[256];
-				mysnprintf(textureName, "pics/%d/thumbnail", code);
-				irr::video::ITexture* texture = driver->addTexture(textureName, lit->second);
-				lit->second->drop();
-				tThumb[code] = texture;
-			} else {
-				tThumb[code] = nullptr;
-			}
-			tThumbLoading.erase(lit);
-		}
-		imageManager.tThumbLoadingMutex.unlock();
-		tit = tThumb.find(code);
-	}
-	if(tit == tThumb.end()) {
-		tThumb[code] = tLoading;
-		imageManager.tThumbLoadingMutex.lock();
-		tThumbLoadingCodes.push(code);
-		if(!tThumbLoadingThreadRunning) {
-			tThumbLoadingThreadRunning = true;
-			std::thread(LoadThumbThread).detach();
-		}
-		imageManager.tThumbLoadingMutex.unlock();
-		return tLoading;
-	}
-	if(tit->second)
-		return tit->second;
-	else
-		return tUnknownThumb;
+    if(code==0) return tUnknownThumb;
+    auto it=tThumb.find(code);
+    if(it!=tThumb.end()) return it->second ? it->second : tUnknownThumb;
+    const int width=std::max(1,int(CARD_THUMB_WIDTH*mainGame->xScale));
+    const int height=std::max(1,int(CARD_THUMB_HEIGHT*mainGame->yScale));
+    if(!mainGame->gameConf.use_image_load_background_thread) {
+        auto texture=GetTexture(code,width,height);tThumb[code]=texture;
+        return texture ? texture : tUnknownThumb;
+    }
+    loader.Enqueue({code,2,width,height});return tLoading;
 }
 /**
  * Load managed duel field texture.
@@ -394,15 +329,7 @@ irr::video::ITexture* ImageManager::GetTextureField(int code) {
 		irr::s32 width = 512 * mainGame->xScale;
 		irr::s32 height = 512 * mainGame->yScale;
         irr::video::ITexture* img = nullptr;
-        for(auto dir : {"expansions/pics/field/", "pics/field/"}) {
-            for(auto ext : {".png", ".jpg"}) {
-                auto path = std::string(dir)+std::to_string(code)+ext;
-                img = GetTextureFromFile(path.c_str(),width,height);
-                if(img) break;
-            }
-            if(img) break;
-        }
-        if(!img) if(auto reader = resources.OpenPicture(code,true)) {
+        if(auto reader = resources.OpenPicture(code,true,irrFileSystem)) {
             auto image = driver->createImageFromFile(reader);
             reader->drop();
             auto name = std::string("external/field/")+std::to_string(code);

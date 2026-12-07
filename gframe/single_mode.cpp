@@ -328,9 +328,15 @@ void SingleMode::TrainingThread() {
 	mainGame->device->setEventReceiver(&mainGame->dField);
 	mainGame->gMutex.unlock();
 
-	DuelClient::ClientAnalyze(startbuf, pbuf - startbuf);
+    DuelClient::ClientAnalyze(startbuf, pbuf - startbuf);
+    {
+        std::lock_guard<std::mutex> lock(mainGame->gMutex);
+        // MSG_START only creates anonymous facedown placeholders. The local
+        // extra deck must be queried before its first browse, not just after undo.
+        SinglePlayRefreshExtra(0);
+    }
 
-	while(is_continuing) {
+    while(is_continuing) {
 		const auto& frame = training_duel->Step();
 		// Copy because undo may truncate history while a prompt waits.
 		auto messages = frame.messages;

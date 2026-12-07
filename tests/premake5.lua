@@ -35,3 +35,15 @@ project "UiAppearanceTests"
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
         links { "opengl32", "gdi32", "winmm", "imm32" }
     filter {}
+
+project "CardImageLoaderTests"
+    kind "ConsoleApp"
+    cppdialect "C++17"
+    files { "card_image_loader_tests.cpp", "../gframe/card_image_loader.h", "../gframe/image_manager.cpp", "../gframe/image_utility.cpp", "../gframe/resource_manager.cpp" }
+    includedirs { "../irrlicht/include", FREETYPE_INCLUDE_DIR, JPEG_INCLUDE_DIR, SQLITE_INCLUDE_DIR }
+    links { "sqlite", "irrlicht", "jpeg", "png", "zlib", "freetype" }
+    dofile("../irrlicht/defines.lua")
+    filter "system:windows"
+        defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
+        links { "opengl32", "gdi32", "winmm", "imm32" }
+    filter {}

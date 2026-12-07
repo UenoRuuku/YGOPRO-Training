@@ -29,7 +29,7 @@ public:
         std::string& status);
     Script ReadScript(const std::string& relative, bool preferExpansion = false,
         irr::io::IFileSystem* localArchives = nullptr);
-    irr::io::IReadFile* OpenPicture(int code, bool field = false);
+    irr::io::IReadFile* OpenPicture(int code, bool field = false, irr::io::IFileSystem* localArchives = nullptr);
     std::filesystem::path SoundPath(const std::filesystem::path& relative) const;
     std::filesystem::path Home() const { return home_; }
 private:

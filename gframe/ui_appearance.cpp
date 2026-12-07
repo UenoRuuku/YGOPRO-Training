@@ -13,18 +13,43 @@ namespace {
 core::recti inset(core::recti r,int n) {
     r.UpperLeftCorner+=core::vector2di(n,n);r.LowerRightCorner-=core::vector2di(n,n);return r;
 }
-// Rectangle primitives retain Irrlicht's clipping and work with both rendering backends.
+// Batch the existing pixel-aligned strips into one draw, preserving clipping.
+// The previous per-strip calls cost about forty submissions for every field zone.
 void rounded(video::IVideoDriver* driver,core::recti r,int radius,video::SColor color,const core::recti* clip) {
-    radius=std::max(0,std::min({radius,r.getWidth()/2,r.getHeight()/2}));
+    constexpr int MaxRadius=32, MaxRects=1+2*MaxRadius;
+    radius=std::max(0,std::min({radius,MaxRadius,r.getWidth()/2,r.getHeight()/2}));
     if(r.getWidth()<=0 || r.getHeight()<=0) return;
     if(!radius) {driver->draw2DRectangle(color,r,clip);return;}
-    driver->draw2DRectangle(color,core::recti(r.UpperLeftCorner.X,r.UpperLeftCorner.Y+radius,r.LowerRightCorner.X,r.LowerRightCorner.Y-radius),clip);
+    std::array<video::S3DVertex,4*MaxRects> vertices;
+    std::array<u16,6*MaxRects> indices;
+    u16 count=0;
+    auto strip=[&](core::recti area) {
+        if(clip) area.clipAgainst(*clip);
+        if(!area.isValid()) return;
+        u16 v=count*4,i=count*6;
+        const float x=(float)area.UpperLeftCorner.X,y=(float)area.UpperLeftCorner.Y;
+        const float x2=(float)area.LowerRightCorner.X,y2=(float)area.LowerRightCorner.Y;
+        vertices[v]=video::S3DVertex(x,y,0,0,0,1,color,0,0);
+        vertices[v+1]=video::S3DVertex(x2,y,0,0,0,1,color,0,0);
+        vertices[v+2]=video::S3DVertex(x,y2,0,0,0,1,color,0,0);
+        vertices[v+3]=video::S3DVertex(x2,y2,0,0,0,1,color,0,0);
+        indices[i]=v;indices[i+1]=v+1;indices[i+2]=v+2;
+        indices[i+3]=v+2;indices[i+4]=v+1;indices[i+5]=v+3;
+        ++count;
+    };
+    strip({r.UpperLeftCorner.X,r.UpperLeftCorner.Y+radius,r.LowerRightCorner.X,r.LowerRightCorner.Y-radius});
     for(int y=0;y<radius;++y) {
         float dy=radius-y-0.5f;
         int dx=(int)std::ceil(radius-std::sqrt(radius*radius-dy*dy));
-        driver->draw2DRectangle(color,core::recti(r.UpperLeftCorner.X+dx,r.UpperLeftCorner.Y+y,r.LowerRightCorner.X-dx,r.UpperLeftCorner.Y+y+1),clip);
-        driver->draw2DRectangle(color,core::recti(r.UpperLeftCorner.X+dx,r.LowerRightCorner.Y-y-1,r.LowerRightCorner.X-dx,r.LowerRightCorner.Y-y),clip);
+        strip({r.UpperLeftCorner.X+dx,r.UpperLeftCorner.Y+y,r.LowerRightCorner.X-dx,r.UpperLeftCorner.Y+y+1});
+        strip({r.UpperLeftCorner.X+dx,r.LowerRightCorner.Y-y-1,r.LowerRightCorner.X-dx,r.LowerRightCorner.Y-y});
     }
+    if(!count) return;
+    video::SMaterial material;
+    material.Lighting=false;material.ZWriteEnable=video::EZW_OFF;material.ZBuffer=video::ECFN_NEVER;
+    material.MaterialType=color.getAlpha()<255?video::EMT_TRANSPARENT_VERTEX_ALPHA:video::EMT_SOLID;
+    driver->setMaterial(material);
+    driver->draw2DVertexPrimitiveList(vertices.data(),count*4,indices.data(),count*2);
 }
 class MinimalSkin final : public gui::CGUISkin {
 public:

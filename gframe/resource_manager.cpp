@@ -220,28 +220,36 @@ ResourceManager::Script ResourceManager::ReadScript(const std::string& relative,
         return bytes;
     } catch(const std::exception&) { return {}; }
 }
-irr::io::IReadFile* ResourceManager::OpenPicture(int code,bool field) {
-    if(!Active() || code<=0) return nullptr;
+irr::io::IReadFile* ResourceManager::OpenPicture(int code,bool field,irr::io::IFileSystem* local) {
+    if(code<=0 || (!local && !Active())) return nullptr;
     try {
-        std::lock_guard<std::mutex> lock(ioMutex_);EnsureArchives();
+        std::lock_guard<std::mutex> lock(ioMutex_);
         auto stem=std::string("pics/")+(field?"field/":"")+std::to_string(code);
         auto extensions=field?std::vector<std::string>{".png",".jpg"}:std::vector<std::string>{".jpg",".png"};
         ReaderPtr reader;
-        for(auto& ext:extensions) {
+        if(local) for(const auto* prefix:{"expansions/",""}) {
+            for(auto& ext:extensions) {
+                reader.reset(local->createAndOpenFile((std::string(prefix)+stem+ext).c_str()));
+                if(reader) break;
+            }
+            if(reader) break;
+        }
+        if(!reader && Active()) EnsureArchives();
+        if(!reader && Active()) for(auto& ext:extensions) {
             reader.reset(external_->createAndOpenFile((source_/"expansions"/fs::u8path(stem+ext)).u8string().c_str()));
             if(reader) break;
         }
-        if(!reader) for(irr::u32 i=0;i<external_->getFileArchiveCount() && !reader;++i) for(auto& ext:extensions) {
+        if(!reader && Active()) for(irr::u32 i=0;i<external_->getFileArchiveCount() && !reader;++i) for(auto& ext:extensions) {
             reader.reset(external_->getFileArchive(i)->createAndOpenFile((stem+ext).c_str()));if(reader) break;
         }
-        if(!reader) for(auto& ext:extensions) {
+        if(!reader && Active()) for(auto& ext:extensions) {
             reader.reset(external_->createAndOpenFile((source_/fs::u8path(stem+ext)).u8string().c_str()));if(reader) break;
         }
         if(!reader || reader->getSize()<=0 || reader->getSize()>32*1024*1024) return nullptr;
         // ZIP readers can share a seek cursor. Finish the read under the lock before the image worker decodes it.
         auto size=(size_t)reader->getSize();auto bytes=std::make_unique<char[]>(size);
         if(reader->read(bytes.get(),size)!=size) return nullptr;
-        auto result=external_->createMemoryReadFile(bytes.get(),(int)size,reader->getFileName(),true);
+        auto result=(local?local:external_)->createMemoryReadFile(bytes.get(),(int)size,reader->getFileName(),true);
         if(result) bytes.release();return result;
     } catch(const std::exception&) { return nullptr; }
 }
