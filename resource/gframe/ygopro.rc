@@ -1,8 +1,8 @@
 1 ICON "ygopro.ico"
 
 1 VERSIONINFO
-FILEVERSION 1, 0, 36, 2
-PRODUCTVERSION 1, 0, 36, 2
+FILEVERSION 0, 1, 0, 0
+PRODUCTVERSION 0, 1, 0, 0
 FILEOS 0x4
 FILETYPE 0x1
 
@@ -11,13 +11,13 @@ BLOCK "StringFileInfo"
 BEGIN
 BLOCK "080404b0"
 BEGIN
-VALUE "FileDescription", "YGOPro"
-VALUE "InternalName", "YGOPro"
+VALUE "FileDescription", "YGO-PRO-Training"
+VALUE "InternalName", "YGO-PRO-Training"
 VALUE "LegalCopyright", "Copyright (C) 2025 Fluorohydride"
-VALUE "OriginalFilename", "YGOPro.exe"
-VALUE "ProductName", "YGOPro"
-VALUE "FileVersion", "1.036.2"
-VALUE "ProductVersion", "1.036.2"
+VALUE "OriginalFilename", "YGO-PRO-Training.exe"
+VALUE "ProductName", "YGO-PRO-Training"
+VALUE "FileVersion", "0.1.0"
+VALUE "ProductVersion", "0.1.0"
 END
 END
 BLOCK "VarFileInfo"

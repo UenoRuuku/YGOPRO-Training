@@ -343,6 +343,33 @@ void SingleMode::TrainingThread() {
 		training_waiting = training_presenting = training_can_undo = false;
 		training_response.clear();
 	}
+	mainGame->replaySignal.Reset();
+	if(!is_closing) {
+		if(last_replay.RecordTraining(*training_duel, mainGame->dInfo.hostname, mainGame->dInfo.clientname)) {
+			{
+				std::lock_guard<std::mutex> lock(mainGame->gMutex);
+				for(auto& fade : mainGame->fadingList) {
+					fade.guiFading->setRelativePosition(fade.fadingSize);
+					fade.guiFading->setVisible(false);
+					mainGame->SetImageButtonDrawing(fade.guiFading, false);
+				}
+				mainGame->fadingList.clear();
+				mainGame->CloseGameWindow();
+				mainGame->btnTrainingUndo->setEnabled(false);
+				mainGame->btnLeaveGame->setVisible(false);
+				time_t now = std::time(nullptr);
+				wchar_t name[40]{};
+				std::wcsftime(name, 40, L"%Y-%m-%d %H-%M-%S", std::localtime(&now));
+				mainGame->ebRSName->setText(name);
+				mainGame->actionParam = 0;
+				mainGame->wReplaySave->setText(dataManager.GetSysString(1340));
+				if(!is_closing) mainGame->PopupElement(mainGame->wReplaySave);
+			}
+			if(!is_closing) mainGame->replaySignal.Wait();
+			if(!is_closing && mainGame->actionParam && !last_replay.SaveReplay(mainGame->ebRSName->getText()))
+				mainGame->AddDebugMsg("Failed to save training replay");
+		} else mainGame->AddDebugMsg("Failed to record training replay");
+	}
 	training_duel.reset();
 	training_views.clear();
 	pduel = 0;
@@ -381,6 +408,7 @@ void SingleMode::StopPlay(bool is_exiting) {
 	is_continuing = false;
 	mainGame->actionSignal.Set();
 	mainGame->singleSignal.Set();
+	if(is_exiting) mainGame->replaySignal.Set();
 }
 void SingleMode::SetResponse(unsigned char* resp, unsigned int len) {
 	if(is_training) {

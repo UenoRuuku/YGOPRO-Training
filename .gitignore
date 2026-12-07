@@ -45,3 +45,9 @@
 /_extract/
 /build-tools/
 /training_debug.log
+
+# Private code-signing material stays local.
+/signing-private/
+*.pfx
+*.p12
+__pycache__/

@@ -17,13 +17,22 @@ namespace ygo {
 bool ClientField::OnEvent(const irr::SEvent& event) {
 	if(OnCommonEvent(event))
 		return false;
+	if(mainGame->wReplaySave->isVisible()) {
+		const bool save_button = event.EventType == irr::EET_GUI_EVENT
+			&& event.GUIEvent.EventType == irr::gui::EGET_BUTTON_CLICKED
+			&& (event.GUIEvent.Caller->getID() == BUTTON_REPLAY_SAVE
+				|| event.GUIEvent.Caller->getID() == BUTTON_REPLAY_CANCEL);
+		if(!save_button) return false;
+	}
 	if(SingleMode::IsTrainingBusy()
 		&& !(mainGame->dInfo.curMsg == MSG_CONFIRM_CARDS && mainGame->wCardSelect->isVisible())) {
 		// Core resolution can wait for a display-only acknowledgement.
 		const bool button = event.EventType == irr::EET_GUI_EVENT
 			&& event.GUIEvent.EventType == irr::gui::EGET_BUTTON_CLICKED;
 		const int id = button ? event.GUIEvent.Caller->getID() : -1;
-		if(id != BUTTON_LEAVE_GAME && id != BUTTON_MSG_OK
+		const bool replay_save = mainGame->wReplaySave->isVisible()
+			&& (id == BUTTON_REPLAY_SAVE || id == BUTTON_REPLAY_CANCEL);
+		if(!replay_save && id != BUTTON_LEAVE_GAME && id != BUTTON_MSG_OK
 			&& !(id == BUTTON_CARD_SEL_OK && mainGame->dInfo.curMsg == MSG_CONFIRM_CARDS)) return false;
 	}
 	switch(event.EventType) {

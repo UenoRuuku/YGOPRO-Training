@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <ctime>
 #include "config.h"
 #include "replay.h"
 #include "file_system.h"
@@ -77,9 +78,9 @@ void Replay::Flush() {
 		return;
 	std::fflush(fp);
 }
-void Replay::EndRecord() {
+bool Replay::EndRecord() {
 	if(!is_recording)
-		return;
+		return false;
 	std::fclose(fp);
 	pheader.base.datasize = replay_size;
 	pheader.base.flag |= REPLAY_COMPRESSED;
@@ -107,6 +108,66 @@ void Replay::EndRecord() {
 		comp_size = out_pos;
 	}
 	is_recording = false;
+	return lret == LZMA_OK;
+}
+bool Replay::RecordTraining(const TrainingDuel& duel, const wchar_t* player, const wchar_t* opponent) {
+	const auto& config = duel.InitialConfig();
+	const std::vector<uint32_t>* decks[] = {&config.player_main, &config.player_extra,
+		&config.opponent_main, &config.opponent_extra};
+	size_t size = 80 + sizeof(DuelParameters) + 4 * sizeof(uint32_t) + 3 * sizeof(uint32_t);
+	if(config.rules.size() > 256) return false;
+	size += config.rules.size() * 11;
+	for(auto deck : decks) {
+		if(deck->size() > MAINC_MAX) return false;
+		size += deck->size() * sizeof(uint32_t);
+	}
+	for(const auto& frame : duel.Frames())
+		if(!frame.response.empty()) size += 1 + frame.response.size();
+	if(size > MAX_REPLAY_SIZE) return false;
+	BeginRecord();
+	if(!is_recording) return false;
+	ExtendedReplayHeader header{};
+	header.base.id = REPLAY_ID_YRP2;
+	header.base.version = PRO_VERSION;
+	header.base.flag = REPLAY_UNIFORM | REPLAY_TRAINING;
+	header.base.start_time = static_cast<uint32_t>(std::time(nullptr));
+	header.base.props[7] = static_cast<uint8_t>(ShuffleVersion::None);
+	std::copy(duel.Seed().begin(), duel.Seed().end(), header.seed_sequence);
+	WriteHeader(header);
+	for(auto name : {player, opponent}) {
+		uint16_t text[20]{};
+		BufferIO::CopyCharArray(name, text);
+		WriteData(text, sizeof text, false);
+	}
+	WriteInt32(config.start_lp > 0 ? config.start_lp : 8000, false);
+	WriteInt32(config.start_hand >= 0 ? config.start_hand : 5, false);
+	WriteInt32(config.draw_count > 0 ? config.draw_count : 1, false);
+	Write<uint32_t>(DUEL_SIMPLE_AI | config.policy, false);
+	for(auto deck : decks) {
+		Write<uint32_t>(static_cast<uint32_t>(deck->size()), false);
+		for(auto it = deck->rbegin(); it != deck->rend(); ++it) Write<uint32_t>(*it, false);
+	}
+	Write<uint32_t>(1, false); // Training metadata format version.
+	WriteInt32(config.opponent_start_hand >= 0 ? config.opponent_start_hand
+		: (config.start_hand >= 0 ? config.start_hand : 5), false);
+	Write<uint32_t>(static_cast<uint32_t>(config.rules.size()), false);
+	for(const auto& rule : config.rules) {
+		Write<uint32_t>(rule.card, false);
+		Write<uint32_t>(rule.target, false);
+		Write<uint8_t>(rule.behavior, false);
+		Write<uint8_t>(rule.copy, false);
+		Write<uint8_t>(rule.effect, false);
+	}
+	// Undo already truncates this history, including automatic placement responses.
+	for(const auto& frame : duel.Frames())
+		if(!frame.response.empty()) WriteResponse(frame.response.data(), frame.response.size());
+	return EndRecord();
+}
+intptr_t Replay::CreateTrainingDuel() const {
+	if(!(pheader.base.flag & REPLAY_TRAINING)) return 0;
+	std::array<uint32_t, SEED_COUNT> seed{};
+	std::copy(std::begin(pheader.seed_sequence), std::end(pheader.seed_sequence), seed.begin());
+	return TrainingDuel::CreateCore(training_config, seed);
 }
 bool Replay::SaveReplay(const wchar_t* base_name) {
 	if(!FileSystem::IsDirExists(L"./replay") && !FileSystem::MakeDir(L"./replay"))
@@ -261,6 +322,7 @@ void Replay::Reset() {
 	info_offset = 0;
 	players.clear();
 	params = { 0 };
+	training_config = TrainingConfig{};
 	decks.clear();
 	script_name.clear();
 }
@@ -271,14 +333,6 @@ void Replay::SkipInfo(){
 bool Replay::IsReplaying() const {
 	return is_replaying;
 }
-bool Replay::SaveDeck(size_t index, const wchar_t* filename) {
-	if(index >= decks.size())
-		return false;
-	DeckArray deck = decks[index];
-	std::reverse(deck.main.begin(), deck.main.end());
-	std::reverse(deck.extra.begin(), deck.extra.end());
-	return DeckManager::SaveDeckArray(deck, filename);
-}
 bool Replay::ReadInfo() {
 	int player_count = (pheader.base.flag & REPLAY_TAG) ? 4 : 2;
 	for (int i = 0; i < player_count; ++i) {
@@ -288,6 +342,9 @@ bool Replay::ReadInfo() {
 		players.push_back(name);
 	}
 	if (!ReadData(&params, sizeof params))
+		return false;
+	if((pheader.base.flag & REPLAY_TRAINING)
+		&& (pheader.base.id != REPLAY_ID_YRP2 || (pheader.base.flag & (REPLAY_TAG | REPLAY_SINGLE_MODE))))
 		return false;
 	bool is_tag1 = pheader.base.flag & REPLAY_TAG;
 	bool is_tag2 = params.duel_flag & DUEL_TAG_MODE;
@@ -325,6 +382,30 @@ bool Replay::ReadInfo() {
 			if (!ReadData(deck.extra.data(), extra * sizeof(uint32_t)))
 				return false;
 			decks.push_back(deck);
+		}
+	}
+	if(pheader.base.flag & REPLAY_TRAINING) {
+		uint32_t version = 0, count = 0;
+		if(!ReadData(&version, sizeof version) || version != 1
+			|| !ReadData(&training_config.opponent_start_hand, sizeof(int32_t))
+			|| training_config.opponent_start_hand < 0 || training_config.opponent_start_hand > 60
+			|| !ReadData(&count, sizeof count) || count > 256)
+			return false;
+		training_config.start_lp = params.start_lp;
+		training_config.start_hand = params.start_hand;
+		training_config.draw_count = params.draw_count;
+		training_config.policy = params.duel_flag & ~DUEL_SIMPLE_AI;
+		training_config.player_main.assign(decks[0].main.rbegin(), decks[0].main.rend());
+		training_config.player_extra.assign(decks[0].extra.rbegin(), decks[0].extra.rend());
+		training_config.opponent_main.assign(decks[1].main.rbegin(), decks[1].main.rend());
+		training_config.opponent_extra.assign(decks[1].extra.rbegin(), decks[1].extra.rend());
+		for(uint32_t i = 0; i < count; ++i) {
+			training_rule rule{};
+			if(!ReadData(&rule.card, sizeof rule.card) || !ReadData(&rule.target, sizeof rule.target)
+				|| !ReadData(&rule.behavior, sizeof rule.behavior) || !ReadData(&rule.copy, sizeof rule.copy)
+				|| !ReadData(&rule.effect, sizeof rule.effect) || rule.behavior > TRAINING_BEHAVIOR_EFFECT)
+				return false;
+			training_config.rules.push_back(rule);
 		}
 	}
 	return true;

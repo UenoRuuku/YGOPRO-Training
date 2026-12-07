@@ -23,24 +23,27 @@ TrainingDuel::~TrainingDuel() {
 	if(duel_) end_duel(duel_);
 }
 intptr_t TrainingDuel::Create() const {
-	auto seed = seed_;
+	return CreateCore(config_, seed_);
+}
+intptr_t TrainingDuel::CreateCore(const TrainingConfig& config, const std::array<uint32_t, SEED_COUNT>& initial_seed) {
+	auto seed = initial_seed;
 	intptr_t duel = create_duel_v2(seed.data());
 	if(!duel) throw std::runtime_error("Could not create training duel");
-	if(!config_.rules.empty())
-		set_training_plan(duel, config_.rules.data(), static_cast<int32_t>(config_.rules.size()));
-	const int lp = config_.start_lp > 0 ? config_.start_lp : 8000;
-	const int hand = config_.start_hand >= 0 ? config_.start_hand : 5;
-	const int draw = config_.draw_count > 0 ? config_.draw_count : 1;
+	if(!config.rules.empty())
+		set_training_plan(duel, config.rules.data(), static_cast<int32_t>(config.rules.size()));
+	const int lp = config.start_lp > 0 ? config.start_lp : 8000;
+	const int hand = config.start_hand >= 0 ? config.start_hand : 5;
+	const int draw = config.draw_count > 0 ? config.draw_count : 1;
 	set_player_info(duel, 0, lp, hand, draw);
-	set_player_info(duel, 1, lp, config_.opponent_start_hand >= 0 ? config_.opponent_start_hand : hand, draw);
+	set_player_info(duel, 1, lp, config.opponent_start_hand >= 0 ? config.opponent_start_hand : hand, draw);
 	auto load = [duel](const std::vector<uint32_t>& cards, uint8_t player, uint8_t location) {
 		for(auto it = cards.rbegin(); it != cards.rend(); ++it)
 			new_card(duel, *it, player, player, location, 0, POS_FACEDOWN_DEFENSE);
 	};
-	load(config_.player_main, 0, LOCATION_DECK);
-	load(config_.player_extra, 0, LOCATION_EXTRA);
-	load(config_.opponent_main, 1, LOCATION_DECK);
-	load(config_.opponent_extra, 1, LOCATION_EXTRA);
+	load(config.player_main, 0, LOCATION_DECK);
+	load(config.player_extra, 0, LOCATION_EXTRA);
+	load(config.opponent_main, 1, LOCATION_DECK);
+	load(config.opponent_extra, 1, LOCATION_EXTRA);
 	return duel;
 }
 void TrainingDuel::Start() {

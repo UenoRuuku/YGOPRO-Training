@@ -220,7 +220,7 @@ bool Game::Initialize() {
 	lpcFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 48);
 	guiFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, gameConf.textfontsize);
 	smgr = device->getSceneManager();
-	device->setWindowCaption(L"YGOPro 训练模式");
+	device->setWindowCaption(L"YGO-PRO-Training");
 	device->setResizable(true);
 	if(gameConf.window_maximized)
 		device->maximizeWindow();
@@ -234,18 +234,17 @@ bool Game::Initialize() {
 	SetWindowsIcon();
 	//main menu
 	wchar_t strbuf[256];
-	myswprintf(strbuf, L"YGOPro 训练模式");
-	wMainMenu = env->addWindow(irr::core::rect<irr::s32>(370, 200, 650, 330), false, strbuf);
+	myswprintf(strbuf, L"YGO-PRO-Training");
+	wMainMenu = env->addWindow(irr::core::rect<irr::s32>(370, 200, 650, 380), false, strbuf);
 	wMainMenu->getCloseButton()->setVisible(false);
 	btnLanMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_LAN_MODE, dataManager.GetSysString(1200));
 	btnSingleMode = env->addButton(irr::core::rect<irr::s32>(10, 65, 270, 95), wMainMenu, BUTTON_SINGLE_MODE, dataManager.GetSysString(1201));
 	btnReplayMode = env->addButton(irr::core::rect<irr::s32>(10, 100, 270, 130), wMainMenu, BUTTON_REPLAY_MODE, dataManager.GetSysString(1202));
 	btnLanMode->setVisible(false);
 	btnSingleMode->setVisible(false);
-	btnReplayMode->setVisible(false);
 	btnTrainingMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_TRAINING_MODE, L"训练模式");
 	btnDeckEdit = env->addButton(irr::core::rect<irr::s32>(10, 65, 270, 95), wMainMenu, BUTTON_DECK_EDIT, dataManager.GetSysString(1204));
-	btnModeExit = env->addButton(irr::core::rect<irr::s32>(10, 100, 270, 130), wMainMenu, BUTTON_MODE_EXIT, dataManager.GetSysString(1210));
+	btnModeExit = env->addButton(irr::core::rect<irr::s32>(10, 135, 270, 165), wMainMenu, BUTTON_MODE_EXIT, dataManager.GetSysString(1210));
 	//lan mode
 	wLanWindow = env->addWindow(irr::core::rect<irr::s32>(220, 100, 800, 520), false, dataManager.GetSysString(1200));
 	wLanWindow->getCloseButton()->setVisible(false);
@@ -1077,10 +1076,10 @@ bool Game::Initialize() {
 	btnChainAlways->setVisible(false);
 	btnChainWhenAvail->setVisible(false);
 	//shuffle
-	btnShuffle = env->addButton(irr::core::rect<irr::s32>(205, 230, 295, 265), 0, BUTTON_CMD_SHUFFLE, dataManager.GetSysString(1297));
+	btnShuffle = env->addButton(irr::core::rect<irr::s32>(210, 220, 290, 242), 0, BUTTON_CMD_SHUFFLE, dataManager.GetSysString(1297));
 	btnShuffle->setVisible(false);
 	//cancel or finish
-	btnCancelOrFinish = env->addButton(irr::core::rect<irr::s32>(205, 230, 295, 265), 0, BUTTON_CANCEL_OR_FINISH, dataManager.GetSysString(1295));
+	btnCancelOrFinish = env->addButton(irr::core::rect<irr::s32>(210, 220, 290, 242), 0, BUTTON_CANCEL_OR_FINISH, dataManager.GetSysString(1295));
 	btnCancelOrFinish->setVisible(false);
 	//big picture
 	wBigCard = env->addWindow(irr::core::rect<irr::s32>(0, 0, 0, 0), false, L"");
@@ -1101,7 +1100,7 @@ bool Game::Initialize() {
 	btnBigCardClose->setVisible(false);
 	//leave/surrender/exit
 	btnLeaveGame = env->addButton(irr::core::rect<irr::s32>(205, 5, 295, 80), 0, BUTTON_LEAVE_GAME, L"");
-	btnTrainingUndo = env->addButton(irr::core::rect<irr::s32>(205, 270, 295, 305), 0, BUTTON_TRAINING_UNDO, L"\u8fd4\u56de\u4e0a\u4e00\u6b65");
+	btnTrainingUndo = env->addButton(irr::core::rect<irr::s32>(210, 247, 290, 269), 0, BUTTON_TRAINING_UNDO, L"\u8fd4\u56de\u4e0a\u4e00\u6b65");
 	btnTrainingUndo->setEnabled(false);
 	btnLeaveGame->setVisible(false);
 	btnTrainingUndo->setVisible(false);
@@ -1267,7 +1266,7 @@ void Game::MainLoop() {
 		if(now - targetTime > targetFrameDuration)
 			lastFrameTime = now;
 		if(now - lastFpsTime >= std::chrono::milliseconds(1000)) {
-			myswprintf(cap, L"YGOPro FPS: %d", fps);
+			myswprintf(cap, L"YGO-PRO-Training | FPS: %d", fps);
 			device->setWindowCaption(cap);
 			fps = 0;
 			lastFpsTime += std::chrono::milliseconds(1000);
@@ -2603,7 +2602,7 @@ void Game::OnResize() {
 			button->setImage(imageManager.tButtonFacedown[imgInfo.first]);
 	}
 
-	wMainMenu->setRelativePosition(ResizeWin(370, 200, 650, 330));
+	wMainMenu->setRelativePosition(ResizeWin(370, 200, 650, 380));
 	wDeckEdit->setRelativePosition(Resize(309, 5, 605, 130));
 	cbDBDecks->setRelativePosition(Resize(80, 35, 220, 60));
 	btnClearDeck->setRelativePosition(Resize(115, 99, 165, 120));
@@ -2739,7 +2738,7 @@ void Game::OnResize() {
 	ResizeCmdMenu();
 
 	btnLeaveGame->setRelativePosition(Resize(205, 5, 295, 80));
-	btnTrainingUndo->setRelativePosition(Resize(205, 270, 295, 305));
+	btnTrainingUndo->setRelativePosition(Resize(210, 247, 290, 269));
 	wReplayControl->setRelativePosition(Resize(205, 143, 295, 273));
 	btnReplayStart->setRelativePosition(Resize(5, 5, 85, 25));
 	btnReplayPause->setRelativePosition(Resize(5, 5, 85, 25));
@@ -2752,8 +2751,8 @@ void Game::OnResize() {
 	btnChainAlways->setRelativePosition(Resize(205, 140, 295, 175));
 	btnChainIgnore->setRelativePosition(Resize(205, 100, 295, 135));
 	btnChainWhenAvail->setRelativePosition(Resize(205, 180, 295, 215));
-	btnShuffle->setRelativePosition(Resize(205, 230, 295, 265));
-	btnCancelOrFinish->setRelativePosition(Resize(205, 230, 295, 265));
+	btnShuffle->setRelativePosition(Resize(210, 220, 290, 242));
+	btnCancelOrFinish->setRelativePosition(Resize(210, 220, 290, 242));
 
 	btnBigCardOriginalSize->setRelativePosition(Resize(205, 100, 295, 135));
 	btnBigCardZoomIn->setRelativePosition(Resize(205, 140, 295, 175));

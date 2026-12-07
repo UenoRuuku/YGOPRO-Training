@@ -1,18 +1,31 @@
-# YGOPro Training
+# YGO-PRO-Training
 
 A standalone human-vs-AI training client built on YGOPro (`gframe` + `ocgcore`).
 
+## v0.1 portable release
+
+The Windows x64 package uses the new character-avatar icon with card and return-arrow badges and includes the card database, images, scripts, fonts and sound effects. Extract the complete folder and start `YGO-PRO-Training.exe`. This build requires AVX2 and uses OpenGL. See [v0.1 release notes](docs/releases/v0.1.md).
+
+After building and preparing runtime data, package the release with:
+
+```powershell
+python tools\package_windows.py --version v0.1
+```
+
+The packager copies only runtime files, applies clean defaults, includes license notices and writes SHA-256 checksums. Generated archives stay under the ignored `build-tools/release/` directory. v0.1 is unsigned; a trusted signing certificate is required to enable the signing pipeline below.
+
 ## Current state
 
-The client boots into exactly three entries:
+The client boots into four entries:
 
 - **Training** — choose both decks, starting LP/hand, and start a local duel.
 - **Deck** — the existing deck editor.
+- **Replay** — browse and play saved duels.
 - **Exit**.
 
-LAN, replay, single-mode puzzles, bot-list and the main-menu version label are hidden/removed from the UI.
+LAN, single-mode puzzles, bot-list and the main-menu version label are hidden/removed from the UI.
 
-Current opponent: an in-process **passive dummy** (`DUEL_TRAINING_PASSIVE` in `ocgcore/common.h`). It ends its main phase and does not activate optional effects or attack. Undo and the statistics panel are planned next; see `patches/` and the project docs.
+Current opponent: an in-process **passive dummy** (`DUEL_TRAINING_PASSIVE` in `ocgcore/common.h`). It ends its main phase and does not activate optional effects or attack. Training undo is implemented; the statistics panel is planned next. See `patches/` and the project docs.
 
 ## Build
 
@@ -56,9 +69,46 @@ Copy-Item resource\gframe\ygopro.ico gframe\
   build\YGOPro.sln /m /p:Configuration=Release /p:Platform=x64
 ```
 
-Output: `bin\release\x64\YGOPro.exe`.
+Output: `bin\release\x64\YGO-PRO-Training.exe`.
 
 `--no-dxsdk` disables the DirectX 9 driver; the client runs on OpenGL. If you need D3D9, install DirectX SDK (June 2010), set `DXSDK_DIR`, and generate the solution without `--no-dxsdk`.
+
+## Windows code signing
+
+`tools/sign_windows.py` signs an executable with an explicitly selected certificate already installed in the Windows certificate store. The Windows SDK supplies SignTool. No private key or password is saved in this repository, exported, or passed on the command line.
+
+Obtain a publicly trusted **Code Signing** certificate from a certificate authority, or configure a supported hardware-backed signing provider. Follow that provider's enrollment and key-storage instructions. A self-signed or enterprise test certificate does not establish public publisher trust. This script rejects self-signed and known test-CA chains; local chain validation alone cannot prove that every other PC will trust a certificate. Do not add development CA certificates to users' trusted roots as a distribution workaround.
+
+Select the certificate using its thumbprint, then run a read-only preflight:
+
+```powershell
+$env:YGOPRO_SIGN_CERT_SHA1 = 'YOUR_40_CHARACTER_CERTIFICATE_THUMBPRINT'
+python tools\sign_windows.py --check
+```
+
+For a certificate in the machine store, also set `YGOPRO_SIGN_CERT_STORE=LocalMachine` (the default is `CurrentUser`). `YGOPRO_SIGNTOOL` optionally specifies a SignTool path. `YGOPRO_SIGN_TIMESTAMP_URL` optionally overrides the RFC 3161 timestamp service; the default is DigiCert's timestamp service. Signing sends a digest to the timestamp service.
+
+Sign an existing build:
+
+```powershell
+python tools\sign_windows.py bin\release\x64\YGO-PRO-Training.exe
+```
+
+Or require signing at the end of every build by generating the VS solution with:
+
+```powershell
+.\premake5.exe vs2022 --no-dxsdk --use-simd=avx2 --sign-windows
+```
+
+Build the generated solution as usual. The local `build-tools/build.py` wrapper also accepts `--sign`. Missing certificates, signing failures and verification failures stop a signed build; there is no unsigned fallback. Normal builds remain available without `--sign-windows`.
+
+SignTool uses SHA-256 for the file digest and the RFC 3161 timestamp digest. The script signs a temporary copy, verifies Windows Authenticode trust, the selected signer and the timestamp, and only then replaces the original EXE. Leave signing until after the last binary/resource edit. Sign an installer separately if one is introduced. Signing identifies the publisher and protects file integrity; it does not guarantee that SmartScreen will immediately recognize a new application.
+
+Run signing-pipeline tests without a real certificate or changes to Windows trust:
+
+```powershell
+python -m unittest discover -s tests -p test_windows_signing.py -v
+```
 
 ## Runtime data
 
@@ -70,9 +120,9 @@ The source repository only contains `cards.cdb`-less code; use the packaged runt
 
 ## Entry
 
-Normal launch shows Training / Deck / Exit.
+Normal launch shows Training / Deck / Replay / Exit.
 
-`YGOPro.exe --training` starts directly in the training setup screen.
+`YGO-PRO-Training.exe --training` starts directly in the training setup screen.
 
 ## Training undo
 
@@ -89,6 +139,14 @@ python tests\run_training_undo.py
 ```
 
 This builds `TrainingUndoTests.exe` without opening the game window. The test project is opt-in through Premake's `--training-tests` option.
+
+## Training replays
+
+Leaving or finishing a training duel opens the replay save panel. Save it with a name or cancel, then return to training setup. Saved `.yrp` files appear in the main menu's Replay browser.
+
+Training recordings preserve the initial random seed, actual deck order, each player's starting hand, training rules and the current response history. After undo, only the new branch is recorded. Playback supports the existing pause, step and restart controls. Training recordings use a versioned extension and require this training client; existing normal replays remain supported.
+
+The headless tests also save and reopen real replay files, compare every core message and the final field, check replay restart, and cover initial surrender, asymmetric hands, shuffled decks, target selection, damage, automatic hand traps and undo branches.
 
 ## Notes
 

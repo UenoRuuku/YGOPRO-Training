@@ -5,6 +5,7 @@
 #include <vector>
 #include <string>
 #include "deck.h"
+#include "training_duel.h"
 #include "../ocgcore/common.h"
 
 namespace ygo {
@@ -15,6 +16,7 @@ namespace ygo {
 #define REPLAY_DECODED		0x4
 #define REPLAY_SINGLE_MODE	0x8
 #define REPLAY_UNIFORM		0x10
+#define REPLAY_TRAINING		0x20
 
 #define REPLAY_ID_YRP1	0x31707279
 #define REPLAY_ID_YRP2	0x32707279
@@ -72,7 +74,9 @@ public:
 	size_t WriteResponse(const void* data, size_t length);
 	bool RemoveData(size_t length);
 	void Flush();
-	void EndRecord();
+	bool EndRecord();
+	bool RecordTraining(const TrainingDuel& duel, const wchar_t* player, const wchar_t* opponent);
+	intptr_t CreateTrainingDuel() const;
 	bool SaveReplay(const wchar_t* base_name);
 
 	// play
@@ -112,6 +116,7 @@ public:
 	size_t comp_size{};
 
 	std::vector<std::wstring> players;	// 80 or 160 bytes
+	TrainingConfig training_config;
 	DuelParameters params;				// 16 bytes
 
 	std::vector<DeckArray> decks;		// 4 bytes, main deck, 4 bytes, extra deck

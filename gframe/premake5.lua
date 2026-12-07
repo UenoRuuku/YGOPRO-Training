@@ -1,5 +1,6 @@
 project "YGOPro"
     kind "WindowedApp"
+    targetname "YGO-PRO-Training"
     rtti "Off"
     if USE_OPENMP then
         openmp "On"
@@ -55,6 +56,10 @@ project "YGOPro"
     end
 
     filter "system:windows"
+        if _OPTIONS["sign-windows"] then
+            local signing_script = path.getabsolute("../tools/sign_windows.py")
+            postbuildcommands { 'python "' .. signing_script .. '" "%{cfg.buildtarget.abspath}"' }
+        end
         files "ygopro.rc"
         links { "ws2_32", "iphlpapi", "winmm" }
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }

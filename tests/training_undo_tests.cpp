@@ -1,4 +1,13 @@
 #include "../gframe/training_duel.h"
+#include "../gframe/replay.h"
+#include "../gframe/file_system.h"
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <unistd.h>
+#define _getcwd getcwd
+#define _chdir chdir
+#endif
 #include "../ocgcore/ocgapi.h"
 #include "../ocgcore/duel.h"
 #include "../ocgcore/field.h"
@@ -184,6 +193,7 @@ void Undo(TrainingDuel& session, size_t target) {
 	Check(session.Undo(target, {}, error), "Undo failed: " + error);
 	Check(TrainingDuel::FieldState(session.Handle()) == session.Checkpoints().at(target).field, "Restored field mismatch");
 }
+void VerifySavedReplay(TrainingDuel& session, const char* label);
 void SummonBranchTest() {
 	TrainingDuel session(Config(), Seed()); session.Start(); Idle(session);
 	Check(session.UndoTarget() == TrainingDuel::NoCheckpoint, "Initial undo should be disabled");
@@ -225,6 +235,7 @@ void DrawShuffleTest() {
 	auto after = session.MarkCheckpoint();
 	Respond(session, 0); Idle(session);
 	Undo(session, after); // Replay across actual shuffle/draw, not just restore before it.
+	VerifySavedReplay(session, "real Reload shuffle/draw RNG");
 	std::cout << "PASS real Reload script, shuffle/draw determinism and replay across RNG\n";
 }
 void CostTest() {
@@ -241,6 +252,7 @@ void CostTest() {
 		Answer(session, type);
 	}
 	Check(at_target, "LP/discard cost and target fixture not reached");
+	VerifySavedReplay(session, "surrender during target selection after LP/discard costs");
 	Check(session.MarkDecision(MSG_SELECT_CARD, false) == TrainingDuel::NoCheckpoint
 		&& session.UndoTarget() == start, "Target selection split the operation");
 	Undo(session, start);
@@ -261,6 +273,7 @@ void HandTrapTest(uint8_t behavior, uint32_t target, bool expect_negate) {
 	Activate(session, POT); Idle(session);
 	Check(Field(session).player[0].list_hand.size() == hand - 1 + (expect_negate ? 0 : 2), "Training hand trap decision differs");
 	Check(query_field_count(session.Handle(), 1, LOCATION_GRAVE) == (expect_negate ? 1 : 0), "Ash cost differs");
+	VerifySavedReplay(session, "training hand-trap rule and automatic opponent response");
 	auto after = session.MarkCheckpoint();
 	Respond(session, 0); Idle(session);
 	Undo(session, after); // Candidate must reproduce the opponent's decision and chain.
@@ -287,6 +300,7 @@ void AttackTest() {
 		Answer(session, type); type = Wait(session);
 	}
 	Check(Field(session).player[1].lp < lp, "Attack caused no damage");
+	VerifySavedReplay(session, "attack, damage and battle phase");
 	Undo(session, attack);
 	Check(Field(session).player[1].lp == lp && Field(session).core.attackable_cards.size() == 1, "Attack/LP/attack availability not restored");
 	Undo(session, main_phase);
@@ -332,6 +346,104 @@ void OpponentChainDecisionTest() {
 	Respond(session, 0); // Change the decision: activate Ash this time.
 	std::cout << "PASS opponent-started chain and first player response checkpoint\n";
 }
+// Keep the recorder's _LastReplay scratch file away from normal user replays.
+struct ReplayTestDirectory {
+	char previous[4096]{};
+	ReplayTestDirectory() {
+		Check(_getcwd(previous, sizeof previous) != nullptr, "Could not read test directory");
+		FileSystem::MakeDir("./build-tools");
+		FileSystem::MakeDir("./build-tools/training-replay-tests");
+		Check(_chdir("./build-tools/training-replay-tests") == 0, "Could not enter replay test directory");
+	}
+	~ReplayTestDirectory() { _chdir(previous); }
+};
+void VerifySavedReplay(TrainingDuel& session, const char* label) {
+	Replay replay;
+	{
+		ReplayTestDirectory directory;
+		Check(replay.RecordTraining(session, L"Player", L"Training opponent"), "Recording failed");
+		Check(replay.SaveReplay(L"roundtrip"), "Saving failed");
+		Check(replay.OpenReplay(L"roundtrip.yrp"), "Opening saved replay failed");
+	}
+	Check(replay.players.size() == 2 && replay.players[0] == L"Player", "Replay player names differ");
+	Check(replay.training_config.opponent_start_hand == session.InitialConfig().opponent_start_hand,
+		"Opponent starting hand was lost");
+	Check(replay.training_config.rules.size() == session.InitialConfig().rules.size(), "Training rules were lost");
+	Check(replay.training_config.player_main == session.InitialConfig().player_main
+		&& replay.training_config.player_extra == session.InitialConfig().player_extra,
+		"Actual initial deck order was lost");
+	// Exercise a normal playback and then the same restart used by replay undo.
+	for(int pass = 0; pass < 2; ++pass) {
+		replay.Rewind(); replay.SkipInfo();
+		struct Core {
+			intptr_t handle;
+			~Core() { if(handle) end_duel(handle); }
+		} core{replay.CreateTrainingDuel()};
+		Check(core.handle != 0, "Could not reconstruct training playback core");
+		start_duel(core.handle, replay.params.duel_flag);
+		for(const auto& frame : session.Frames()) {
+			auto result = process(core.handle);
+			std::vector<uint8_t> messages(result & PROCESSOR_BUFFER_LEN);
+			if(!messages.empty()) get_message(core.handle, messages.data());
+			Check(result == frame.result && messages == frame.messages, "Saved replay diverged from current branch");
+			if(!frame.response.empty()) {
+				unsigned char response[SIZE_RETURN_VALUE]{};
+				Check(replay.ReadNextResponse(response), "Missing recorded response");
+				Check(std::equal(frame.response.begin(), frame.response.end(), response), "Recorded response differs");
+				set_responseb(core.handle, response);
+			}
+		}
+		Check(TrainingDuel::FieldState(core.handle) == TrainingDuel::FieldState(session.Handle()),
+			"Saved replay final field differs");
+		unsigned char response[SIZE_RETURN_VALUE]{};
+		Check(!replay.ReadNextResponse(response), "Discarded future responses remain in saved replay");
+	}
+	std::cout << "PASS saved training replay: " << label << '\n';
+}
+void SavedReplayTest() {
+	auto config = Config();
+	config.fixed_hand = false;
+	config.opponent_start_hand = 2;
+	config.player_extra = {89631139, 23995346};
+	TrainingDuel session(config, Seed()); session.Start(); Idle(session);
+	VerifySavedReplay(session, "initial surrender, shuffled decks and asymmetric hands");
+	auto initial = session.MarkCheckpoint();
+	Respond(session, 0); Idle(session);
+	VerifySavedReplay(session, "summon, automatic placement and final field");
+	Undo(session, initial);
+	Respond(session, 3); Idle(session);
+	VerifySavedReplay(session, "undo and replace the discarded summon with a set");
+}
+void ReplayMetadataTest() {
+	ReplayTestDirectory directory;
+	Replay replay;
+	auto write_fixture = [&](uint32_t flags, uint32_t version, uint32_t rules) {
+		ExtendedReplayHeader header{};
+		header.base.id = REPLAY_ID_YRP2; header.base.version = 0x1362;
+		header.base.flag = REPLAY_UNIFORM | flags;
+		replay.BeginRecord(); replay.WriteHeader(header);
+		uint16_t names[40]{};
+		replay.WriteData(names, sizeof names, false);
+		replay.WriteInt32(8000, false); replay.WriteInt32(5, false);
+		replay.WriteInt32(1, false); replay.WriteInt32(DUEL_SIMPLE_AI, false);
+		for(int i = 0; i < 4; ++i) replay.WriteInt32(0, false);
+		if(flags & REPLAY_TRAINING) {
+			replay.Write<uint32_t>(version, false); replay.WriteInt32(2, false);
+			replay.Write<uint32_t>(rules, false);
+		}
+		Check(replay.EndRecord() && replay.SaveReplay(L"metadata"), "Metadata fixture save failed");
+	};
+	write_fixture(0, 0, 0);
+	Check(replay.OpenReplay(L"metadata.yrp") && replay.decks.size() == 2
+		&& !(replay.pheader.base.flag & REPLAY_TRAINING), "Legacy normal replay no longer opens");
+	write_fixture(REPLAY_TRAINING, 2, 0);
+	Check(!replay.OpenReplay(L"metadata.yrp"), "Unknown training format version was accepted");
+	write_fixture(REPLAY_TRAINING, 1, 257);
+	Check(!replay.OpenReplay(L"metadata.yrp"), "Excessive training rule count was accepted");
+	write_fixture(REPLAY_TRAINING, 1, 1);
+	Check(!replay.OpenReplay(L"metadata.yrp"), "Truncated training rules were accepted");
+	std::cout << "PASS replay metadata validation and legacy normal replay compatibility\n";
+}
 void FailureTest() {
 	TrainingDuel session(Config(), Seed()); session.Start(); Idle(session);
 	auto first = session.MarkCheckpoint(); Respond(session, 0); Idle(session);
@@ -364,7 +476,7 @@ int main() {
 		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, POT, true);
 		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, RELOAD, false);
 		HandTrapTest(TRAINING_BEHAVIOR_SUMMON, NORMAL, false);
-		OpponentChainDecisionTest(); FailureTest();
+		OpponentChainDecisionTest(); FailureTest(); SavedReplayTest(); ReplayMetadataTest();
 		Check(logs == 0, "Card script errors occurred");
 		std::cout << "ALL TRAINING UNDO TESTS PASSED\n";
 		return 0;

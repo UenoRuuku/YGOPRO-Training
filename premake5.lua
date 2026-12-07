@@ -202,6 +202,8 @@ end
 
 newoption { trigger = "build-all", category = "YGOPro", description = "Build all dependencies from source" }
 
+newoption { trigger = "sign-windows", category = "YGOPro", description = "Sign Windows executables using YGOPRO_SIGN_CERT_SHA1 (fails if signing is unavailable)" }
+
 newoption { trigger = "no-dxsdk", category = "YGOPro - irrlicht", description = "Do not use DirectX SDK, disable D3D9 support" }
 
 newoption { trigger = "no-audio", category = "YGOPro", description = "Disable audio support" }

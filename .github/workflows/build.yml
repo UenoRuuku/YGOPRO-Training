@@ -446,12 +446,12 @@ jobs:
     - name: Upload build artifacts
       uses: actions/upload-artifact@v6
       with:
-        name: YGOPro-${{ matrix.name }}
+        name: YGO-PRO-Training-${{ matrix.name }}
         path: |
-          bin/release/YGOPro.exe
-          bin/release/x86/YGOPro.exe
-          bin/release/x64/YGOPro.exe
-          bin/release/arm64/YGOPro.exe
+          bin/release/YGO-PRO-Training.exe
+          bin/release/x86/YGO-PRO-Training.exe
+          bin/release/x64/YGO-PRO-Training.exe
+          bin/release/arm64/YGO-PRO-Training.exe
 
   build-linux:
     needs: [prepare, prepare-static-dependencies]
@@ -611,9 +611,9 @@ jobs:
     - name: Upload build artifacts
       uses: actions/upload-artifact@v6
       with:
-        name: YGOPro-${{ matrix.name }}
+        name: YGO-PRO-Training-${{ matrix.name }}
         path: |
-          bin/release/YGOPro
+          bin/release/YGO-PRO-Training
 
   build-macos:
     needs: [prepare, prepare-static-dependencies]
@@ -747,6 +747,6 @@ jobs:
     - name: Upload build artifacts
       uses: actions/upload-artifact@v6
       with:
-        name: YGOPro-${{ matrix.name }}
+        name: YGO-PRO-Training-${{ matrix.name }}
         path: |
-          bin/release/YGOPro
+          bin/release/YGO-PRO-Training

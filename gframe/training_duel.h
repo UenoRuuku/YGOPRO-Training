@@ -46,6 +46,9 @@ public:
 	size_t UndoTarget() const;
 	bool Undo(size_t checkpoint, const std::function<bool()>& cancelled, std::string& error);
 	intptr_t Handle() const { return duel_; }
+	const TrainingConfig& InitialConfig() const { return config_; }
+	const std::array<uint32_t, SEED_COUNT>& Seed() const { return seed_; }
+	static intptr_t CreateCore(const TrainingConfig& config, const std::array<uint32_t, SEED_COUNT>& seed);
 	const std::vector<Frame>& Frames() const { return frames_; }
 	const std::vector<Checkpoint>& Checkpoints() const { return checkpoints_; }
 	static std::vector<uint8_t> FieldState(intptr_t duel);

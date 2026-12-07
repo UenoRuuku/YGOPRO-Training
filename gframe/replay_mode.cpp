@@ -166,22 +166,30 @@ bool ReplayMode::StartDuel() {
 		BufferIO::CopyWideString(cur_replay.players[0].c_str(), mainGame->dInfo.hostname);
 		BufferIO::CopyWideString(cur_replay.players[1].c_str(), mainGame->dInfo.clientname);
 	}
-	if(rh.id == REPLAY_ID_YRP1) {
+	if(rh.flag & REPLAY_TRAINING) {
+		pduel = cur_replay.CreateTrainingDuel();
+	} else if(rh.id == REPLAY_ID_YRP1) {
 		std::mt19937 rnd(rh.seed);
 		pduel = create_duel(rnd());
 	} else {
 		pduel = create_duel_v2(cur_replay.pheader.seed_sequence);
 	}
 	mainGame->dInfo.duel_rule = cur_replay.params.duel_flag >> 16;
+	if(!mainGame->dInfo.duel_rule) mainGame->dInfo.duel_rule = CURRENT_RULE;
 	set_player_info(pduel, 0, cur_replay.params.start_lp, cur_replay.params.start_hand, cur_replay.params.draw_count);
-	set_player_info(pduel, 1, cur_replay.params.start_lp, cur_replay.params.start_hand, cur_replay.params.draw_count);
+	set_player_info(pduel, 1, cur_replay.params.start_lp,
+		(rh.flag & REPLAY_TRAINING) ? cur_replay.training_config.opponent_start_hand : cur_replay.params.start_hand,
+		cur_replay.params.draw_count);
 	mainGame->dInfo.lp[0] = cur_replay.params.start_lp;
 	mainGame->dInfo.lp[1] = cur_replay.params.start_lp;
 	mainGame->dInfo.start_lp = cur_replay.params.start_lp;
 	myswprintf(mainGame->dInfo.strLP[0], L"%d", mainGame->dInfo.lp[0]);
 	myswprintf(mainGame->dInfo.strLP[1], L"%d", mainGame->dInfo.lp[1]);
 	mainGame->dInfo.turn = 0;
-	if(!(rh.flag & REPLAY_SINGLE_MODE)) {
+	if(rh.flag & REPLAY_TRAINING) {
+		for(int i = 0; i < 2; ++i)
+			mainGame->dField.Initial(mainGame->LocalPlayer(i), cur_replay.decks[i].main.size(), cur_replay.decks[i].extra.size());
+	} else if(!(rh.flag & REPLAY_SINGLE_MODE)) {
 		if(!(rh.flag & REPLAY_TAG)) {
 			for (int i = 0; i < 2; ++i) {
 				for (const auto& code : cur_replay.decks[i].main)
