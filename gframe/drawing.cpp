@@ -459,20 +459,19 @@ void Game::DrawMinimalDuelHud() {
     bool localTurn=(dInfo.turn%2 && dInfo.isFirst)||(!(dInfo.turn%2)&&!dInfo.isFirst);
     for(int player=0;player<2;++player) {
         int x=player?706:316;
-        appearance->DrawPanel(Resize(x,8,x+300,62),true);
-        driver->draw2DRectangle(localTurn==(player==0)?p.accent:p.border,Resize(x+12,18,x+15,49));
+        driver->draw2DRectangle(localTurn==(player==0)?p.accent:p.border,Resize(x,4,x+3,20));
         const wchar_t* name=player?(dInfo.isTag&&dInfo.tag_player[1]?dInfo.clientname_tag:dInfo.clientname):(dInfo.isTag&&dInfo.tag_player[0]?dInfo.hostname_tag:dInfo.hostname);
-        if(!gameConf.hide_player_name) textFont->drawUstring(name,Resize(x+24,15,x+208,35),p.muted,false,false);
-        numFont->drawUstring(dInfo.strLP[player],Resize(x+208,18,x+288,40),p.text,true,false);
-        int width=(int)(264.f*std::max(0,std::min(dInfo.lp[player],std::max(1,dInfo.start_lp)))/std::max(1,dInfo.start_lp));
-        driver->draw2DRectangle(p.surface,Resize(x+24,47,x+288,51));
-        driver->draw2DRectangle(p.accent,Resize(x+24,47,x+24+width,51));
+        if(!gameConf.hide_player_name) textFont->drawUstring(name,Resize(x+10,1,x+208,23),p.muted,false,false);
+        numFont->drawUstring(dInfo.strLP[player],Resize(x+208,1,x+300,23),p.text,true,false);
+        int width=(int)(300.f*std::max(0,std::min(dInfo.lp[player],std::max(1,dInfo.start_lp)))/std::max(1,dInfo.start_lp));
+        driver->draw2DRectangle(p.surface,Resize(x,24,x+300,27));
+        driver->draw2DRectangle(p.accent,Resize(x,24,x+width,27));
         if(!dInfo.isReplay && dInfo.player_type<7 && dInfo.time_limit) {
             int remaining=std::max(0,std::min((int)dInfo.time_left[player],(int)dInfo.time_limit));
-            driver->draw2DRectangle(p.border,Resize(x+24,55,x+24+264*remaining/dInfo.time_limit,57));
+            driver->draw2DRectangle(p.border,Resize(x,DuelView::HudBottom-3,x+300*remaining/dInfo.time_limit,DuelView::HudBottom-1));
         }
     }
-    textFont->drawUstring(dataManager.GetNumString(dInfo.turn),Resize(624,19,698,44),p.text,true,true);
+    textFont->drawUstring(dataManager.GetNumString(dInfo.turn),Resize(624,1,698,24),p.text,true,true);
     auto label=[&](const wchar_t* value,irr::core::vector3df world,int width=64) {
         width=std::max(16,(int)(width*(view.Project({1,0,0}).X-view.Project({0,0,0}).X)/49.54f));
         auto at=view.Project(world);auto r=Resize((int)at.X-width/2,(int)at.Y-7,(int)at.X+width/2,(int)at.Y+8);

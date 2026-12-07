@@ -9,11 +9,16 @@ namespace ygo {
 struct DuelView {
     irr::core::dimension2du viewport;
     irr::core::matrix4 projection, view;
+    static constexpr int HudBottom=32, ChatTop=615;
+    // Keep phase actions beside the local hand, below the deck/count labels.
+    static irr::core::recti PhaseStrip() { return {840,586,1014,612}; }
     explicit DuelView(irr::core::dimension2du size):viewport(size) {
         float w=(float)std::max(1u,size.Width),h=(float)std::max(1u,size.Height);
-        float scale=std::min(w*700.f/1024.f/10.f,h*540.f/640.f/10.9f);
+        // Bring the hands closer to the spell rows and use the thin HUD margin.
+        // One uniform scale keeps both rendering and picking in card proportions.
+        float scale=std::min(w*700.f/1024.f/10.f,h*580.f/640.f/8.9f);
         float cx=3.95f-(w*665.f/1024.f-w/2)/scale;
-        float cy=(h*337.f/640.f-h/2)/scale;
+        float cy=(h*320.f/640.f-h/2)/scale;
         projection.buildProjectionMatrixOrthoLH(w/scale,h/scale,1.f,100.f);
         view.buildCameraLookAtMatrixLH({cx,cy,30.f},{cx,cy,0.f},{0,-1,0});
     }
@@ -33,7 +38,7 @@ struct DuelView {
     static irr::core::vector3df HandPosition(int player,int count,int sequence,bool hovered=false) {
         float x=count<=6?(5.5f-0.8f*count)/2+1.55f+sequence*0.8f:1.9f+sequence*4.f/std::max(1,count-1);
         if(player) x=7.8f-x;
-        return {x,(player?-1.f:1.f)*(hovered?4.62f:4.8f),hovered?0.8f:0.5f+sequence*0.001f};
+        return {x,(player?-1.f:1.f)*(hovered?3.67f:3.85f),hovered?0.8f:0.5f+sequence*0.001f};
     }
     // Highest sequence is drawn last; test it first in overlapping large hands.
     int HitHand(float x,float y,int player,int count,int hovered=-1) const {

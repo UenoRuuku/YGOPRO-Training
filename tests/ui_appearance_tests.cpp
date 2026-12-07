@@ -44,14 +44,26 @@ int main() {
         auto* confirm=env->addButton({470,355,570,380},replay,301,L"Play");
         auto* tabs=env->addTabControl({10,25,300,90},training);auto* tab=tabs->addTab(L"Settings");
         tab->setBackgroundColor(video::SColor(0xff304050));tab->setTextColor(video::SColor(0xffd0e0f0));
+        auto* phase=env->addStaticText(L"",{480,310,855,330});
+        auto* phaseButton=env->addButton({0,0,50,20},phase,302,L"Phase");
+        auto* transparentLabel=env->addStaticText(L"Player",{316,2,500,23});
+        auto classicPhase=phase->getRelativePosition();
         auto classicList=list->getRelativePosition();
         {
             UiAppearance appearance(env,device->getVideoDriver());appearance.BindMenu(menu,buttons);appearance.BindTraining(training);
             appearance.AddTrainingControl(input,{108,210,250,246});appearance.AddTrainingControl(deck,{146,110,538,144});
             appearance.AddTrainingControl(start,{550,430,668,466});appearance.AddPrimaryButton(start);
             appearance.BindDialog(replay);appearance.AddPrimaryButton(confirm);appearance.CaptureControls();
+            check(!appearance.Minimal(),"Appearance defaults to Classic");
+            auto checkBackgrounds=[&]() {
+                check(!phase->isDrawBackgroundEnabled(),"Phase strip stays transparent");
+                check(!transparentLabel->isDrawBackgroundEnabled(),"Plain labels stay transparent");
+                check(notice->isDrawBackgroundEnabled(),"Explicit panel backgrounds remain enabled");
+                check(phase->getRelativePosition()==classicPhase && phaseButton->getParent()==phase,"Phase position and button parent preserved");
+            };
+            appearance.Apply(false);checkBackgrounds();
             for(auto viewport:{core::dimension2du(800,500),{1024,640},{1280,720},{1920,1080},{2560,1080},{640,480}}) {
-                appearance.Apply(true);appearance.Layout(viewport);
+                appearance.Apply(true);appearance.Layout(viewport);checkBackgrounds();
                 auto screen=core::recti(0,0,(int)viewport.Width,(int)viewport.Height);
                 check(contains(screen,menu->getRelativePosition()),"Modern menu stays in viewport");
                 check(contains(screen,training->getRelativePosition()),"Modern training form stays in viewport");
@@ -69,7 +81,7 @@ int main() {
                 for(auto* e:std::array<gui::IGUIElement*,3>{input,deck,start}) check(contains(form,e->getRelativePosition()),"Training fields stay inside panel");
             }
             std::cout<<"PASS responsive layout at six resolutions, menu ordering and form bounds\n";
-            appearance.Apply(false);appearance.Layout({1024,640});
+            appearance.Apply(false);appearance.Layout({1024,640});checkBackgrounds();
             check(replay->getRelativePosition()==core::recti(220,100,800,520),"Classic dialog placement restored");
             check(list->getRelativePosition()==classicList && list->getSelected()==0,"Replay layout and selected file preserved");
             check(notice->getOverrideColor().color==0xff0000ff && notice->getBackgroundColor().color==0xffd0d0d0,"Classic colors restored");
@@ -83,20 +95,30 @@ int main() {
                 check(buttons[0]->getOverrideFont()!=nullptr,"Modern font restored after switching");
                 appearance.SetShellVisible(false);check(env->getSkin()!=original,"Duel and deck use modern skin");
                 appearance.SetShellVisible(true);check(env->getSkin()!=original,"Menu restores minimal skin");
-                appearance.Apply(false);appearance.Layout({1024,640});
+                appearance.Apply(false);appearance.Layout({1024,640});checkBackgrounds();
             }
             appearance.Apply(true);appearance.Layout({1024,640});
             device->getVideoDriver()->beginScene();appearance.DrawBackground();env->drawAll();device->getVideoDriver()->endScene();
             check(!menu->getDrawTitlebar() && !training->getDrawTitlebar(),"Minimal panels omit legacy titlebars");
-            std::cout<<"PASS repeated theme switches, preserved inputs, full-scene skin and headless draw\n";
+            std::cout<<"PASS transparent phase and labels, filled panels, Classic default, repeated switches and headless draw\n";
         }
         for(auto viewport:{core::dimension2du(640,480),{800,500},{1024,640},{1280,720},{1920,1080},{2560,1080}}) {
             DuelView view(viewport);
+            auto bounds=[&](core::vector3df a,core::vector3df b) {
+                auto p=view.Project(a),q=view.Project(b);
+                core::rectf r(p.X,p.Y,q.X,q.Y);r.repair();return r;
+            };
+            auto strip=DuelView::PhaseStrip();
+            core::rectf phases((float)strip.UpperLeftCorner.X,(float)strip.UpperLeftCorner.Y,(float)strip.LowerRightCorner.X,(float)strip.LowerRightCorner.Y);
+            check(strip.LowerRightCorner.Y<DuelView::ChatTop,"Phase controls stay above chat");
             for(int rule=0;rule<2;++rule) for(int player=0;player<2;++player) {
                 auto roundtrip=[&](video::S3DVertex* zone) {
                     auto center=(zone[0].Pos+zone[3].Pos)*.5f;auto screen=view.Project(center);auto back=view.BoardPoint(screen.X,screen.Y);
                     check(center.getDistanceFrom(back)<.0001f,"Field projection and picking round trip");
-                    check(screen.X>306 && screen.X<1024 && screen.Y>65 && screen.Y<610,"All field zones fit the duel area");
+                    auto r=bounds(zone[0].Pos,zone[3].Pos);
+                    check(r.UpperLeftCorner.X>306 && r.LowerRightCorner.X<1024
+                        && r.UpperLeftCorner.Y>DuelView::HudBottom && r.LowerRightCorner.Y<DuelView::ChatTop,"Entire field zones fit below HUD and above chat");
+                    check(!phases.isRectCollided(r),"Phase controls do not cover any MR3/MR4 zone");
                 };
                 for(int i=0;i<7;++i) if(rule || i<5) roundtrip(matManager.vFieldMzone[player][i]);
                 for(int i=0;i<8;++i) if(!rule || i<6) roundtrip(matManager.vFieldSzone[player][i][rule]);
@@ -109,10 +131,29 @@ int main() {
                     check(view.HitHand(at.X,at.Y,player,count,0)==0,"Pick elevated hovered card first");
                     check(view.HitHand(310,320,player,count)==-1,"Empty space never picks a hand card");
                     for(int j=0;j<count;++j) {
-                        auto edge=DuelView::HandPosition(player,count,j)+core::vector3df(.35f,.5f,0);at=view.Project(edge);
-                        check(at.X>306 && at.X<1024 && at.Y>65 && at.Y<615,"Both hands stay inside duel area");
+                        for(bool hovered:{false,true}) {
+                            auto center=DuelView::HandPosition(player,count,j,hovered);
+                            auto r=bounds(center-core::vector3df(.375f,.54f,0),center+core::vector3df(.375f,.54f,0));
+                            check(r.UpperLeftCorner.X>306 && r.LowerRightCorner.X<1024
+                                && r.UpperLeftCorner.Y>DuelView::HudBottom && r.LowerRightCorner.Y<DuelView::ChatTop,"Both complete hands and outlines stay clear of HUD/chat");
+                            check(!phases.isRectCollided(r),"Phase controls do not cover hand cards");
+                            if(!hovered) for(int k=0;k<5;++k) {
+                                auto* zone=matManager.vFieldSzone[player][k][rule];
+                                check(!r.isRectCollided(bounds(zone[0].Pos,zone[3].Pos)),"Resting hand cards do not overlap spell rows");
+                            }
+                        }
                     }
                 }
+            }
+            for(int player=0;player<2;++player) for(auto* zone:{matManager.vFieldDeck[player],matManager.vFieldExtra[player]}) {
+                auto at=view.Project((zone[0].Pos+zone[3].Pos)*.5f+core::vector3df(0,.62f,0));
+                float halfWidth=24.f*(view.Project({1,0,0}).X-view.Project({0,0,0}).X)/49.54f;
+                check(!phases.isRectCollided({at.X-halfWidth,at.Y-7,at.X+halfWidth,at.Y+8}),"Phase controls do not cover deck count labels");
+            }
+            if(viewport==core::dimension2du(1024,640)) {
+                auto card=bounds({-.35f,-.5f,0},{.35f,.5f,0});
+                check(card.getWidth()>45 && card.getHeight()>65,"Cards are at least thirty percent larger at default resolution");
+                check(bounds({-1,-4.05f,0},{8.9f,4.05f,0}).getWidth()>640,"Board uses more than 640 pixels of duel width");
             }
             auto a=view.Project({1,1,0}),b=view.Project({2,1,0}),c=view.Project({1,2,0}),deep=view.Project({1,1,2});
             check(a.getDistanceFrom(deep)<.0001f,"No perspective at different card heights");

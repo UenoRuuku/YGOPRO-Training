@@ -2067,7 +2067,7 @@ void Game::LoadConfig(const char* file) {
 		if (std::sscanf(linebuf, "%63s = %959s", strbuf, valbuf) != 2)
 			continue;
 		if(!std::strcmp(strbuf, "ui_theme")) {
-            gameConf.minimal_ui = std::strcmp(valbuf, "classic") != 0;
+            gameConf.minimal_ui = std::strcmp(valbuf, "minimal") == 0;
         } else if(!std::strcmp(strbuf, "antialias")) {
 			gameConf.antialias = std::strtol(valbuf, nullptr, 10);
 		} else if(!std::strcmp(strbuf, "use_d3d")) {
@@ -2822,11 +2822,12 @@ void Game::OnResize() {
     if(appearance) {
         appearance->Layout(window_size, gameConf.textfont);
         if(appearance->Minimal()) {
-            wPhase->setRelativePosition(Resize(934,272,1014,396));
-            btnPhaseStatus->setRelativePosition(Resize(4,4,76,28));
-            btnBP->setRelativePosition(Resize(4,36,76,60));
-            btnM2->setRelativePosition(Resize(4,36,76,60));
-            btnEP->setRelativePosition(Resize(4,68,76,92));
+            const auto phase=DuelView::PhaseStrip();
+            wPhase->setRelativePosition(Resize(phase.UpperLeftCorner.X,phase.UpperLeftCorner.Y,phase.LowerRightCorner.X,phase.LowerRightCorner.Y));
+            btnPhaseStatus->setRelativePosition(Resize(0,0,54,26));
+            btnBP->setRelativePosition(Resize(60,0,114,26));
+            btnM2->setRelativePosition(Resize(60,0,114,26));
+            btnEP->setRelativePosition(Resize(120,0,174,26));
             btnLeaveGame->setRelativePosition(Resize(207,10,293,42));
             for(auto* button:{btnChainIgnore,btnSpectatorSwap,btnBigCardOriginalSize}) button->setRelativePosition(Resize(207,94,293,122));
             for(auto* button:{btnChainAlways,btnBigCardZoomIn}) button->setRelativePosition(Resize(207,128,293,156));

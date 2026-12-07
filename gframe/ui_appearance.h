@@ -43,7 +43,7 @@ public:
     void Layout(irr::core::dimension2du viewport, const char* fontPath=nullptr);
     void DrawBackground();
 private:
-    struct TextStyle { irr::gui::IGUIStaticText* text; irr::video::SColor color, background; bool overrideColor; };
+    struct TextStyle { irr::gui::IGUIStaticText* text; irr::video::SColor color, background; bool overrideColor, drawBackground; };
     struct Dialog { irr::gui::IGUIWindow* window; irr::core::recti classic; std::vector<std::pair<irr::gui::IGUIElement*,irr::core::recti>> controls; };
     struct ListStyle { irr::gui::IGUIListBox* list; int height; };
     struct TabStyle { irr::gui::IGUITab* tab; irr::video::SColor background, text; };
@@ -58,7 +58,7 @@ private:
     irr::gui::IGUISkin* classic_;
     irr::gui::IGUISkin* modern_;
     UiPalette palette_;
-    bool minimal_=true, shell_=true;
+    bool minimal_=false, shell_=true;
     float fontScale_=-1.f;
     std::string fontPath_;
     irr::gui::IGUIFont* body_=nullptr;

@@ -40,6 +40,6 @@ private:
     std::unordered_map<std::string, Script> scriptCache_; // Includes misses; pinned until restart.
 };
 extern ResourceManager resources;
-bool ShowResourceSettings(bool firstLaunch, bool minimal=true);
+bool ShowResourceSettings(bool firstLaunch, bool minimal=false);
 }
 #endif

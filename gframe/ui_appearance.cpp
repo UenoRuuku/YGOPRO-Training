@@ -159,6 +159,9 @@ void UiAppearance::Apply(bool minimal) {
         style.text->setOverrideColor(minimal?palette_.text:style.color);
         style.text->enableOverrideColor(minimal || style.overrideColor);
         style.text->setBackgroundColor(minimal?palette_.surface:style.background);
+        // Irrlicht enables the background when its color is assigned. Keep labels
+        // and the phase toolbar transparent, including the first Classic apply.
+        style.text->setDrawBackground(style.drawBackground);
     }
     if(!minimal) for(auto& dialog:dialogs_) dialog.window->setRelativePosition(dialog.classic);
     for(auto& style:listStyles_) style.list->setItemHeight(minimal?0:style.height);
@@ -224,7 +227,7 @@ void UiAppearance::CaptureControls() {
     auto visit=[&](auto&& self,gui::IGUIElement* e)->void {
         if(e->getType()==gui::EGUIET_STATIC_TEXT && e!=title_ && e!=subtitle_ && e!=trainingTitle_ && e!=trainingSubtitle_) {
             auto* t=static_cast<gui::IGUIStaticText*>(e);
-            textStyles_.push_back({t,t->getOverrideColor(),t->getBackgroundColor(),t->isOverrideColorEnabled()});
+            textStyles_.push_back({t,t->getOverrideColor(),t->getBackgroundColor(),t->isOverrideColorEnabled(),t->isDrawBackgroundEnabled()});
         }
         if(e->getType()==gui::EGUIET_LIST_BOX) {
             auto* list=static_cast<gui::IGUIListBox*>(e);auto* attrs=env_->getFileSystem()->createEmptyAttributes();
