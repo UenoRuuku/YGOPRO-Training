@@ -1,12 +1,25 @@
 project "TrainingUndoTests"
     kind "ConsoleApp"
+    cppdialect "C++17"
+    dofile("../irrlicht/defines.lua")
     files { "training_undo_tests.cpp", "../gframe/training_duel.cpp", "../gframe/training_duel.h",
-        "../gframe/replay.cpp", "../gframe/file_system.cpp" }
-    includedirs { "../ocgcore", SQLITE_INCLUDE_DIR, LUA_INCLUDE_DIR, LZMA_INCLUDE_DIR }
-    links { "ocgcore", "lua", "sqlite", "lzma" }
+        "../gframe/replay.cpp", "../gframe/file_system.cpp", "../gframe/resource_manager.cpp" }
+    includedirs { "../irrlicht/include", "../ocgcore", SQLITE_INCLUDE_DIR, LUA_INCLUDE_DIR, LZMA_INCLUDE_DIR }
+    links { "ocgcore", "lua", "sqlite", "lzma", "irrlicht", "jpeg", "png", "zlib", "freetype" }
     filter "system:windows"
-        links { "shell32" }
+        links { "shell32", "opengl32", "gdi32", "winmm", "imm32" }
     filter {}
     filter "not action:vs*"
-        cppdialect "C++14"
+        cppdialect "C++17"
+    filter {}
+
+project "ResourceManagerTests"
+    kind "ConsoleApp"
+    cppdialect "C++17"
+    files { "resource_manager_tests.cpp", "../gframe/resource_manager.cpp", "../gframe/resource_manager.h" }
+    includedirs { "../irrlicht/include", SQLITE_INCLUDE_DIR }
+    links { "irrlicht", "sqlite", "jpeg", "png", "zlib", "freetype" }
+    dofile("../irrlicht/defines.lua")
+    filter "system:windows"
+        links { "opengl32", "gdi32", "winmm", "imm32" }
     filter {}

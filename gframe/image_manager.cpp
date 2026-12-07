@@ -1,4 +1,5 @@
 #include "image_manager.h"
+#include "resource_manager.h"
 #include "image_utility.h"
 #include "game.h"
 #include <thread>
@@ -220,12 +221,12 @@ irr::video::IImage* ImageManager::GetImage(int code, irr::s32 targetWidth, irr::
 		mysnprintf(file, "pics/%d.jpg", code);
 		reader = irrFileSystem->createAndOpenFile(file);
 	}
+	if(reader == nullptr) reader = resources.OpenPicture(code);
 	if(reader == nullptr)
 		return nullptr;
 	irr::video::IImage* img = ImageUtility::LoadJpegImage(driver, reader, targetWidth, targetHeight);
+	if(img == nullptr) { reader->seek(0); img = driver->createImageFromFile(reader); }
 	reader->drop();
-	if(img == nullptr) // fallback, file is ensured to be accessible already
-		img = driver->createImageFromFile(file);
 	return img;
 }
 /**
@@ -392,31 +393,23 @@ irr::video::ITexture* ImageManager::GetTextureField(int code) {
 	if(tit == tFields.end()) {
 		irr::s32 width = 512 * mainGame->xScale;
 		irr::s32 height = 512 * mainGame->yScale;
-		char file[256];
-		mysnprintf(file, "expansions/pics/field/%d.png", code);
-		irr::video::ITexture* img = GetTextureFromFile(file, width, height);
-		if(img == nullptr) {
-			mysnprintf(file, "expansions/pics/field/%d.jpg", code);
-			img = GetTextureFromFile(file, width, height);
-		}
-		if(img == nullptr) {
-			mysnprintf(file, "pics/field/%d.png", code);
-			img = GetTextureFromFile(file, width, height);
-		}
-		if(img == nullptr) {
-			mysnprintf(file, "pics/field/%d.jpg", code);
-			img = GetTextureFromFile(file, width, height);
-			if(img == nullptr) {
-				tFields[code] = nullptr;
-				return nullptr;
-			} else {
-				tFields[code] = img;
-				return img;
-			}
-		} else {
-			tFields[code] = img;
-			return img;
-		}
+        irr::video::ITexture* img = nullptr;
+        for(auto dir : {"expansions/pics/field/", "pics/field/"}) {
+            for(auto ext : {".png", ".jpg"}) {
+                auto path = std::string(dir)+std::to_string(code)+ext;
+                img = GetTextureFromFile(path.c_str(),width,height);
+                if(img) break;
+            }
+            if(img) break;
+        }
+        if(!img) if(auto reader = resources.OpenPicture(code,true)) {
+            auto image = driver->createImageFromFile(reader);
+            reader->drop();
+            auto name = std::string("external/field/")+std::to_string(code);
+            if(image) img = addTexture(name.c_str(),image,width,height);
+        }
+        tFields[code]=img;
+        return img;
 	}
 	if(tit->second)
 		return tit->second;

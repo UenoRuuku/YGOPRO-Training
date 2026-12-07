@@ -511,6 +511,7 @@ public:
 	irr::gui::IGUIWindow* wSinglePlay{};
 	irr::gui::IGUIWindow* wTrainingSetup{};
 	irr::gui::IGUIButton* btnTrainingMode{};
+	irr::gui::IGUIButton* btnResourceSettings{};
 	irr::gui::IGUIListBox* lstBotList{};
 	irr::gui::IGUIStaticText* stBotInfo{};
 	irr::gui::IGUIButton* btnStartBot{};
@@ -871,6 +872,7 @@ extern Game* mainGame;
 #define BUTTON_LEAVE_GAME			263
 #define BUTTON_TRAINING_START		390
 #define BUTTON_TRAINING_CANCEL		391
+#define BUTTON_RESOURCE_SETTINGS 106
 #define BUTTON_TRAINING_MODE		392
 #define BUTTON_TRAINING_PREVIEW		393
 #define BUTTON_TRAINING_EDIT_DECK	394

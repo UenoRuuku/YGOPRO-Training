@@ -1,4 +1,4 @@
-"""Create a clean, self-contained Windows portable archive (standard library only)."""
+"""Create a clean Windows portable archive with version-specific resources."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -30,32 +30,47 @@ def sha256(file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="v0.1", choices=["v0.1"])
+    parser.add_argument("--version", default="v0.1.1", choices=["v0.1", "v0.1.1"])
     parser.add_argument("--runtime", type=Path, default=ROOT / "bin/release/x64")
-    parser.add_argument("--output", type=Path, default=ROOT / "build-tools/release")
+    parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     runtime = args.runtime.resolve()
-    for name in FILES + FOLDERS:
+    lightweight = args.version != "v0.1"
+    files = (APP + ".exe", "strings.conf") if lightweight else FILES
+    folders = ("fonts", "deck", "textures", "sound") if lightweight else FOLDERS
+    for name in files + folders:
         if not (runtime / name).exists():
             parser.error("Required runtime resource is missing: " + name)
-    if not any((runtime / "pics").glob("*.jpg")):
+    if not lightweight and not any((runtime / "pics").glob("*.jpg")):
         parser.error("Card images are missing")
     if not any((runtime / "sound").glob("*.wav")):
         parser.error("Sound effects are missing")
-    output = args.output.resolve()
+    output = (args.output or ROOT / "release" / args.version).resolve()
     output.mkdir(parents=True, exist_ok=True)
     stem = APP + "-" + args.version + "-windows-x64"
     staging = output / stem
-    archive = output / (stem + ".zip")
+    assets = output / "assets"
+    assets.mkdir(exist_ok=True)
+    archive = assets / (stem + ".zip")
     if staging.exists() or archive.exists():
         parser.error("Output already exists; choose an empty --output directory")
     staging.mkdir()
-    for name in FILES:
+    for name in files:
         shutil.copy2(runtime / name, staging / name)
-    for name in FOLDERS:
-        shutil.copytree(runtime / name, staging / name,
-                        ignore=shutil.ignore_patterns(".git", ".github", ".gitignore", "__pycache__", "*.log"))
+    for name in folders:
+        if lightweight and name == "sound":
+            # Keep small fallback WAV effects, reference the original client's BGM directly.
+            (staging / name).mkdir()
+            for wav in sorted((runtime / name).glob("*.wav")):
+                shutil.copy2(wav, staging / name / wav.name)
+        else:
+            shutil.copytree(runtime / name, staging / name,
+                            ignore=shutil.ignore_patterns(".git", ".github", ".gitignore", "__pycache__", "*.log"))
     (staging / "replay").mkdir()
+    if lightweight:
+        (staging / "expansions").mkdir()
+        for helper in ("Update-Resources.cmd", "Update-Resources.ps1"):
+            shutil.copy2(ROOT / "tools" / helper, staging / helper)
     shutil.copy2(ROOT / "resource/system-release.conf", staging / "system.conf")
     shutil.copy2(ROOT / "LICENSE", staging / "LICENSE")
     shutil.copy2(ROOT / "docs/releases" / (args.version + ".md"), staging / "README.md")

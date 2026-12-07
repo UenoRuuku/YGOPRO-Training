@@ -3,6 +3,7 @@
 #include "deck_manager.h"
 #include "data_manager.h"
 #include "game.h"
+#include "resource_manager.h"
 #include "file_system.h"
 #include "network.h"
 
@@ -53,8 +54,9 @@ void DeckManager::LoadLFListSingle(const char* path) {
 	}
 }
 void DeckManager::LoadLFList() {
-	LoadLFListSingle("expansions/lflist.conf");
-	LoadLFListSingle("lflist.conf");
+    LoadLFListSingle("expansions/lflist.conf");
+    if(resources.Active()) LoadLFListSingle(resources.LogicPath("expansions/lflist.conf").c_str());
+    LoadLFListSingle(resources.LogicPath("lflist.conf").c_str());
 	LFList nolimit;
 	nolimit.listName = L"N/A";
 	nolimit.hash = 0;

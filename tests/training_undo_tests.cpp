@@ -1,5 +1,9 @@
 #include "../gframe/training_duel.h"
 #include "../gframe/replay.h"
+#include "../gframe/resource_manager.h"
+#include <fstream>
+#include <memory>
+#include <clocale>
 #include "../gframe/file_system.h"
 #ifdef _WIN32
 #include <direct.h>
@@ -23,6 +27,7 @@ using namespace ygo;
 namespace {
 std::unordered_map<uint32_t, card_data> database;
 constexpr uint32_t NORMAL = 91152256, POT = 55144522, ASH = 14558127, RELOAD = 22589918, COST = 99000001;
+std::unique_ptr<ResourceManager> resourceFixture;
 bool diverge = false;
 int logs = 0;
 void Check(bool condition, const std::string& message) {
@@ -76,11 +81,18 @@ function c99000001.operation(e,tp) Duel.Draw(tp,1,REASON_EFFECT) end
 		*length = static_cast<int>(sizeof(fixture) - 1);
 		return reinterpret_cast<uint8_t*>(const_cast<char*>(fixture));
 	}
+    if(resourceFixture) {
+        std::string relative=name;
+        if(relative.find("./")==0) relative.erase(0,2);
+        auto bytes=resourceFixture->ReadScript(relative);
+        if(!bytes) return nullptr;
+        *length=(int)bytes->size();return const_cast<uint8_t*>(bytes->data());
+    }
 	return default_script_reader(name, length);
 }
 void LoadDatabase() {
 	sqlite3* db = nullptr;
-	Check(sqlite3_open_v2("cards.cdb", &db, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK, "Open local cards.cdb");
+	Check(sqlite3_open_v2(resourceFixture?resourceFixture->LogicPath("cards.cdb").c_str():"cards.cdb", &db, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK, "Open local cards.cdb");
 	sqlite3_stmt* statement = nullptr;
 	Check(sqlite3_prepare_v2(db, "SELECT id,alias,setcode,type,atk,def,level,race,attribute FROM datas", -1, &statement, nullptr) == SQLITE_OK, "Read cards");
 	while(sqlite3_step(statement) == SQLITE_ROW) {
@@ -467,8 +479,15 @@ void FailureTest() {
 	std::cout << "PASS cancellation, mid-replay cancellation, divergence and continued play\n";
 }
 }
-int main() {
+int main(int argc,char** argv) {
+    std::setlocale(LC_CTYPE,".UTF-8");
 	try {
+        if(argc==2) {
+            resourceFixture.reset(new ResourceManager(std::filesystem::u8path(argv[1])));
+            std::string status;
+            Check(resourceFixture->Load(status),status);
+            std::cout << "Using original resources directly: " << resourceFixture->LogicPath("cards.cdb") << '\n';
+        }
 		LoadDatabase();
 		set_card_reader(ReadCard); set_script_reader(ReadScript); set_message_handler(Log);
 		SummonBranchTest(); DrawShuffleTest(); CostTest(); AttackTest(); InitialShuffleTest();

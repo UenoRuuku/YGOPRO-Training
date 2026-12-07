@@ -1,6 +1,9 @@
 #include "config.h"
 #include "game.h"
 #include "data_manager.h"
+#include "resource_manager.h"
+#include <fstream>
+#include <iostream>
 #include <event2/thread.h>
 #include <clocale>
 #include <cstdlib>
@@ -31,16 +34,38 @@ static int mymain(int wargc, const wchar_t* const wargv[]) {
 	ygo::Game::FixMacOSBundleWorkingDirectory();
 #endif //__APPLE__
 #ifdef _WIN32
-	if (wargc == 2 && (ygo::IsExtension(wargv[1], L".ydk") || ygo::IsExtension(wargv[1], L".yrp"))) { // open file from explorer
-		wchar_t exepath[MAX_PATH];
-		GetModuleFileNameW(nullptr, exepath, MAX_PATH);
-		wchar_t* p = std::wcsrchr(exepath, L'\\');
-		if (p) {
-			*p = 0;
-			SetCurrentDirectoryW(exepath);
-		}
-	}
+    // Portable resources always resolve relative to the executable, including shortcut launches.
+    wchar_t exepath[32768]{};
+    GetModuleFileNameW(nullptr, exepath, 32768);
+    SetCurrentDirectoryW(std::filesystem::path(exepath).parent_path().c_str());
 #endif //_WIN32
+    std::string resourceStatus;
+    for(int i=1; i<wargc; ++i) {
+        bool saving = !std::wcscmp(wargv[i],L"--set-resource-path") || !std::wcscmp(wargv[i],L"--import-resources");
+        bool updating = !std::wcscmp(wargv[i],L"--update-resources");
+        bool checking = !std::wcscmp(wargv[i],L"--check-resources");
+        if(saving || updating || checking) {
+            bool ok=false;
+            if(saving) {
+                if(i+1<wargc) ok=ygo::resources.SaveSource(std::filesystem::path(wargv[i+1]),resourceStatus);
+                else resourceStatus="Usage: --set-resource-path ORIGINAL_YGOPRO_DIRECTORY";
+            } else if(ygo::resources.Load(resourceStatus)) {
+                ok=ygo::resources.CheckSource(ygo::resources.Source(),resourceStatus);
+            }
+            std::ofstream report("resources-update.log",std::ios::binary);
+            report << (ok?"OK: ":"ERROR: ") << resourceStatus << '\n';
+            std::cout << resourceStatus << std::endl;
+            return ok?EXIT_SUCCESS:EXIT_FAILURE;
+        }
+    }
+    bool showSettings=false;
+    for(int i=1;i<wargc;++i) if(!std::wcscmp(wargv[i],L"--resource-settings")) showSettings=true;
+    bool loaded=ygo::resources.Load(resourceStatus);
+    if(showSettings) { ygo::ShowResourceSettings(!loaded); return EXIT_SUCCESS; }
+    if(!loaded) {
+        if(!ygo::ShowResourceSettings(true)) return EXIT_SUCCESS;
+        if(!ygo::resources.Load(resourceStatus)) return EXIT_FAILURE;
+    }
 #ifdef _WIN32
 	WORD wVersionRequested;
 	WSADATA wsaData;

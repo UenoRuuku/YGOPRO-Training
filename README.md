@@ -2,6 +2,14 @@
 
 A standalone human-vs-AI training client built on YGOPro (`gframe` + `ocgcore`).
 
+## v0.1.1 lightweight resource linking
+
+First launch opens a built-in resource settings panel. Select an existing original YGOPRO installation; MyCard's default location is only a suggestion. Pictures, field art and audio are read directly from that installation. Card databases, Lua scripts and expansion metadata are also read directly, including ZIP/YPK expansions. Saving the directory only writes a small path configuration. Databases load into memory at startup; scripts are read on demand and cached for the current run, including missing-script results. Restart after updating the original client to refresh loaded data. The original installation is read-only.
+
+Use **Resource settings** on the main menu to change the directory or check whether its resources are available. Changes take effect after restarting. Update-Resources.cmd and the optional PowerShell helper use the same client implementation. See [usage notes](docs/releases/v0.1.1.md) and [implementation and headless testing](docs/resource-linking.md).
+
+Package with `python tools/package_windows.py --version v0.1.1`. The ignored release/v0.1.1 folder contains the small portable app and upload ZIP; it excludes card images, databases, scripts and machine-specific configuration. v0.1 remains available separately.
+
 ## v0.1 portable release
 
 The Windows x64 package uses the new character-avatar icon with card and return-arrow badges and includes the card database, images, scripts, fonts and sound effects. Extract the complete folder and start `YGO-PRO-Training.exe`. This build requires AVX2 and uses OpenGL. See [v0.1 release notes](docs/releases/v0.1.md).
@@ -12,15 +20,16 @@ After building and preparing runtime data, package the release with:
 python tools\package_windows.py --version v0.1
 ```
 
-The packager copies only runtime files, applies clean defaults, includes license notices and writes SHA-256 checksums. Generated archives stay under the ignored `build-tools/release/` directory. v0.1 is unsigned; a trusted signing certificate is required to enable the signing pipeline below.
+The packager copies only runtime files, applies clean defaults, includes license notices and writes SHA-256 checksums. Portable applications stay under the ignored `release/v0.1/` directory; upload ZIPs are in `release/v0.1/assets/`. See [the release guide](docs/releasing.md) for browser and GitHub CLI publishing. v0.1 is unsigned; a trusted signing certificate is required to enable the signing pipeline below.
 
 ## Current state
 
-The client boots into four entries:
+The client boots into five entries:
 
 - **Training** — choose both decks, starting LP/hand, and start a local duel.
 - **Deck** — the existing deck editor.
 - **Replay** — browse and play saved duels.
+- **Resource settings** — select the original installation and check/import updates.
 - **Exit**.
 
 LAN, single-mode puzzles, bot-list and the main-menu version label are hidden/removed from the UI.

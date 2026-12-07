@@ -11,15 +11,18 @@ DEPS = ("lua", "event", "freetype", "jpeg", "png", "zlib", "sqlite3", "lzma", "i
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="v0.1", choices=["v0.1"])
-    parser.add_argument("--output", type=Path, default=ROOT / "build-tools/release")
+    parser.add_argument("--version", default="v0.1.1", choices=["v0.1", "v0.1.1"])
+    parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
+    args.output = args.output or ROOT / "release" / args.version
     # Read committed files, never arbitrary untracked workspace data or credentials.
     files = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", "HEAD"], cwd=ROOT).decode("utf-8").splitlines()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     stem = "YGO-PRO-Training-" + args.version + "-source"
     args.output.mkdir(parents=True, exist_ok=True)
-    target = args.output / (stem + ".zip")
+    assets = args.output / "assets"
+    assets.mkdir(exist_ok=True)
+    target = assets / (stem + ".zip")
     with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED, compresslevel=6) as package:
         for name in files:
             if name == "script":

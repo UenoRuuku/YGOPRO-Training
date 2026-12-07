@@ -1,5 +1,6 @@
 project "YGOPro"
     kind "WindowedApp"
+    cppdialect "C++17"
     targetname "YGO-PRO-Training"
     rtti "Off"
     if USE_OPENMP then
@@ -61,7 +62,7 @@ project "YGOPro"
             postbuildcommands { 'python "' .. signing_script .. '" "%{cfg.buildtarget.abspath}"' }
         end
         files "ygopro.rc"
-        links { "ws2_32", "iphlpapi", "winmm" }
+        links { "ws2_32", "iphlpapi", "winmm", "ole32", "uuid", "shell32" }
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
         if USE_DXSDK then
             defines { "IRR_COMPILE_WITH_DX9_DEV_PACK" }
@@ -70,7 +71,7 @@ project "YGOPro"
         end
 
     filter "not action:vs*"
-        cppdialect "C++14"
+        cppdialect "C++17"
 
     filter { "system:windows", "action:gmake" }
         links { "opengl32", "imm32" }

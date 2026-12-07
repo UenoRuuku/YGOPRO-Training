@@ -9,6 +9,7 @@
 #include "single_mode.h"
 #include "sound_manager.h"
 #include "game.h"
+#include "resource_manager.h"
 
 namespace ygo {
 
@@ -52,6 +53,10 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				mainGame->device->closeDevice();
 				break;
 			}
+			case BUTTON_RESOURCE_SETTINGS: {
+                ShowResourceSettings(false);
+                break;
+            }
 			case BUTTON_TRAINING_MODE: {
 				mainGame->ShowTrainingSetup();
 				break;

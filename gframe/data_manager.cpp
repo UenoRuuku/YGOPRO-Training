@@ -1,5 +1,6 @@
 #include "data_manager.h"
 #include "game.h"
+#include "resource_manager.h"
 #include "client_card.h"
 #include "file_system.h"
 #include <sqlite3.h>
@@ -114,6 +115,10 @@ bool DataManager::LoadDB(const char* file) {
 		return false;
 	}
 
+    return LoadDB(reader);
+}
+bool DataManager::LoadDB(irr::io::IReadFile* reader) {
+    if(!reader) return false;
 	sqlite3* db_handle = nullptr;
 	if (sqlite3_open(":memory:", &db_handle) != SQLITE_OK) {
 		Error(db_handle, nullptr);
@@ -131,8 +136,12 @@ bool DataManager::LoadDB(const char* file) {
 		return false;
 	}
 
-	reader->read(buffer, sz);
-	reader->drop();
+    auto count=reader->read(buffer,(size_t)sz);
+    reader->drop();
+    if(count!=(size_t)sz) {
+        sqlite3_free(buffer);sqlite3_close(db_handle);
+        mysnprintf(errmsg,"Truncated card database.");return false;
+    }
 	// force rollback-journal mode by setting header bytes 18 and 19 to 0x01
 	if (sz >= 20 && buffer[18] == 0x02) {
 		buffer[18] = 0x01;
@@ -494,6 +503,12 @@ unsigned char* DataManager::ScriptReaderEx(const char* script_path, int* slen) {
 	// default script name: ./script/c%d.lua
 	if (std::strncmp(script_path, "./script", 8) != 0) // not a card script file
 		return ReadScriptFromFile(script_path, slen);
+    if(resources.Active()) {
+        auto bytes=resources.ReadScript(script_path+2,mainGame->gameConf.prefer_expansion_script,dataManager.IrrFileSystem);
+        if(!bytes || bytes->size()>=sizeof scriptBuffer) return nullptr;
+        std::memcpy(scriptBuffer,bytes->data(),bytes->size());
+        *slen=(int)bytes->size();return scriptBuffer;
+    }
 	const char* script_name = script_path + 2;
 	char expansions_path[1024]{};
 	mysnprintf(expansions_path, "./expansions/%s", script_name);
@@ -516,7 +531,11 @@ unsigned char* DataManager::ScriptReaderEx(const char* script_path, int* slen) {
 	return nullptr;
 }
 unsigned char* DataManager::ReadScriptFromIrrFS(const char* script_name, int* slen) {
-	auto reader = dataManager.IrrFileSystem->createAndOpenFile(script_name);
+    irr::io::IReadFile* reader = nullptr;
+    if(resources.Active()) {
+        for(irr::u32 i=0;i<dataManager.IrrFileSystem->getFileArchiveCount() && !reader;++i)
+            reader=dataManager.IrrFileSystem->getFileArchive(i)->createAndOpenFile(script_name);
+    } else reader = dataManager.IrrFileSystem->createAndOpenFile(script_name);
 	if (!reader)
 		return nullptr;
 	int size = reader->read(scriptBuffer, sizeof scriptBuffer);

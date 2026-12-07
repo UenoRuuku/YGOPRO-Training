@@ -1,6 +1,7 @@
 #include "sound_manager.h"
 #include "game.h"
 #include "file_system.h"
+#include "resource_manager.h"
 #ifdef YGOPRO_USE_MINIAUDIO
 #include <miniaudio.h>
 #ifdef YGOPRO_MINIAUDIO_SUPPORT_OPUS_VORBIS
@@ -108,7 +109,7 @@ void SoundManager::RefreshBGMList() {
 }
 void SoundManager::RefreshBGMDir(std::wstring path, int scene) {
 #ifdef YGOPRO_USE_AUDIO
-	std::wstring search = L"./sound/BGM/" + path;
+	std::wstring search = resources.SoundPath(std::filesystem::path(L"BGM")/path).wstring();
 	FileSystem::TraversalDir(search.c_str(), [this, &path, scene](const wchar_t* name, bool isdir) {
 		if(!isdir && (
 			IsExtension(name, L".mp3")
@@ -256,7 +257,7 @@ void SoundManager::PlaySoundEffect(int sound) {
 	default:
 		return;
 	}
-	std::string soundPath = "./sound/" + soundName + ".wav";
+	std::string soundPath = resources.SoundPath(soundName + ".wav").u8string();
 	SetSoundVolume(mainGame->gameConf.sound_volume);
 #ifdef YGOPRO_USE_MINIAUDIO
 	if(miniAudio && miniAudio->engineSoundInitialized)
@@ -332,9 +333,8 @@ void SoundManager::PlayBGM(int scene) {
 		bgm_scene = scene;
 		int bgm = (count > 1) ? std::uniform_int_distribution<>(0, count - 1)(rnd) : 0;
 		auto name = BGMList[scene][bgm].c_str();
-		wchar_t BGMName[1024];
-		myswprintf(BGMName, L"./sound/BGM/%ls", name);
-		PlayMusic(BGMName, false);
+		auto BGMName = resources.SoundPath(std::filesystem::path(L"BGM")/name).wstring();
+		PlayMusic(BGMName.data(), false);
 	}
 #endif
 }

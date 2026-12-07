@@ -51,3 +51,13 @@
 *.pfx
 *.p12
 __pycache__/
+
+# Portable release folders and upload assets.
+/release/
+
+# Per-installation resource selection and legacy card-logic snapshots.
+/.resources/
+/resources.conf
+/resources.conf.tmp
+/resources.conf.*.tmp
+/resources-update.log

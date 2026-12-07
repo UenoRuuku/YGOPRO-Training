@@ -1,5 +1,6 @@
 #include "config.h"
 #include "game.h"
+#include "resource_manager.h"
 #include "CGUITTFont.h"
 #include "file_system.h"
 #include "image_manager.h"
@@ -133,16 +134,28 @@ bool Game::Initialize() {
 		return false;
 	}
 	dataManager.IrrFileSystem = device->getFileSystem();
-	if(!dataManager.LoadDB("cards.cdb")) {
+	if(!dataManager.LoadDB(resources.LogicPath("cards.cdb").c_str())) {
 		std::string errmsg = "Failed to load card database (cards.cdb)! ";
 		errmsg.append(dataManager.errmsg);
 		ErrorLog(errmsg.c_str());
 		return false;
 	}
-	if(!dataManager.LoadStrings("strings.conf")) {
+	if(!dataManager.LoadStrings(resources.LogicPath("strings.conf").c_str())) {
 		ErrorLog("Failed to load strings!");
 		return false;
 	}
+    for(auto& db : resources.ExpansionFiles(".cdb")) {
+        if(!dataManager.LoadDB(db.c_str())) { ErrorLog(dataManager.errmsg); return false; }
+    }
+    for(auto& conf : resources.ExpansionFiles(".conf")) dataManager.LoadStrings(conf.c_str());
+    std::string resourceError;
+    if(!resources.VisitArchiveFiles(".cdb",[](irr::io::IReadFile* reader,const std::string&) {
+        reader->grab();return dataManager.LoadDB(reader);
+    },resourceError) || !resources.VisitArchiveFiles(".conf",[](irr::io::IReadFile* reader,const std::string&) {
+        reader->grab();return dataManager.LoadStrings(reader);
+    },resourceError)) { ErrorLog(resourceError.c_str());return false; }
+    // Apply bundled training UI strings over the original card strings.
+    dataManager.LoadStrings("strings.conf");
 	LoadExpansions();
 	env = device->getGUIEnvironment();
 	numFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 16);
@@ -235,7 +248,7 @@ bool Game::Initialize() {
 	//main menu
 	wchar_t strbuf[256];
 	myswprintf(strbuf, L"YGO-PRO-Training");
-	wMainMenu = env->addWindow(irr::core::rect<irr::s32>(370, 200, 650, 380), false, strbuf);
+	wMainMenu = env->addWindow(irr::core::rect<irr::s32>(370, 180, 650, 400), false, strbuf);
 	wMainMenu->getCloseButton()->setVisible(false);
 	btnLanMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_LAN_MODE, dataManager.GetSysString(1200));
 	btnSingleMode = env->addButton(irr::core::rect<irr::s32>(10, 65, 270, 95), wMainMenu, BUTTON_SINGLE_MODE, dataManager.GetSysString(1201));
@@ -244,7 +257,8 @@ bool Game::Initialize() {
 	btnSingleMode->setVisible(false);
 	btnTrainingMode = env->addButton(irr::core::rect<irr::s32>(10, 30, 270, 60), wMainMenu, BUTTON_TRAINING_MODE, L"训练模式");
 	btnDeckEdit = env->addButton(irr::core::rect<irr::s32>(10, 65, 270, 95), wMainMenu, BUTTON_DECK_EDIT, dataManager.GetSysString(1204));
-	btnModeExit = env->addButton(irr::core::rect<irr::s32>(10, 135, 270, 165), wMainMenu, BUTTON_MODE_EXIT, dataManager.GetSysString(1210));
+	btnResourceSettings = env->addButton(irr::core::rect<irr::s32>(10, 135, 270, 165), wMainMenu, BUTTON_RESOURCE_SETTINGS, L"\u8d44\u6e90\u8bbe\u7f6e");
+	btnModeExit = env->addButton(irr::core::rect<irr::s32>(10, 170, 270, 200), wMainMenu, BUTTON_MODE_EXIT, dataManager.GetSysString(1210));
 	//lan mode
 	wLanWindow = env->addWindow(irr::core::rect<irr::s32>(220, 100, 800, 520), false, dataManager.GetSysString(1200));
 	wLanWindow->getCloseButton()->setVisible(false);
@@ -2602,7 +2616,7 @@ void Game::OnResize() {
 			button->setImage(imageManager.tButtonFacedown[imgInfo.first]);
 	}
 
-	wMainMenu->setRelativePosition(ResizeWin(370, 200, 650, 380));
+	wMainMenu->setRelativePosition(ResizeWin(370, 180, 650, 400));
 	wDeckEdit->setRelativePosition(Resize(309, 5, 605, 130));
 	cbDBDecks->setRelativePosition(Resize(80, 35, 220, 60));
 	btnClearDeck->setRelativePosition(Resize(115, 99, 165, 120));
