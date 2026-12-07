@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import shutil
 import zipfile
+from windows_icons import verify_icon
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = "YGO-PRO-Training"
@@ -45,6 +46,10 @@ def main():
         parser.error("Card images are missing")
     if not any((runtime / "sound").glob("*.wav")):
         parser.error("Sound effects are missing")
+    try:
+        verify_icon(runtime / (APP + ".exe"))
+    except (OSError, RuntimeError, ValueError) as error:
+        parser.error(str(error))
     output = (args.output or ROOT / "release" / args.version).resolve()
     output.mkdir(parents=True, exist_ok=True)
     stem = APP + "-" + args.version + "-windows-x64"

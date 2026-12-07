@@ -1,0 +1,136 @@
+{
+  "format": 1,
+  "packages": [
+    {
+      "name": "NASM",
+      "target": "build-tools/nasm",
+      "url": "https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip",
+      "sha256": "161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7",
+      "archive": "build-tools-nasm.zip",
+      "strip_components": 1
+    },
+    {
+      "name": "freetype",
+      "target": "freetype",
+      "url": "https://downloads.sourceforge.net/freetype/freetype-2.15.0.tar.gz",
+      "sha256": "9186627467a616d9a9e3e574748ac0c45fa77398e6364edef3041a8ba8d92f64",
+      "archive": "freetype.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "irrlicht",
+      "target": "irrlicht",
+      "url": "https://codeload.github.com/mercury233/irrlicht/tar.gz/f213a81784a45b9adac6cec536e8f91acab1a4c0",
+      "sha256": "fe0d9c6d2a8d4d5a9ee9d11f55bfdd1e4412d63ae287154579c1840bbc3e56cb",
+      "archive": "irrlicht.tar.gz",
+      "strip_components": 1,
+      "commit": "f213a81784a45b9adac6cec536e8f91acab1a4c0"
+    },
+    {
+      "name": "libevent",
+      "target": "event",
+      "url": "https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz",
+      "sha256": "f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c",
+      "archive": "event.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "libjpeg-turbo",
+      "target": "jpeg",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.1/libjpeg-turbo-3.2.1.tar.gz",
+      "sha256": "c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f",
+      "archive": "jpeg.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "libpng",
+      "target": "png",
+      "url": "https://downloads.sourceforge.net/libpng/libpng-1.6.59.tar.gz",
+      "sha256": "86a3e4b501f7f50e392c4e456ea158893e9a595b1c63eb88c7bb9f6cf8772dad",
+      "archive": "png.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "lua",
+      "target": "lua",
+      "url": "https://www.lua.org/ftp/lua-5.4.8.tar.gz",
+      "sha256": "4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae",
+      "archive": "lua.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "lzma (xz)",
+      "target": "lzma",
+      "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz",
+      "sha256": "0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9",
+      "archive": "lzma.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "miniaudio-source",
+      "target": "downloads/miniaudio-source",
+      "url": "https://codeload.github.com/mackron/miniaudio/tar.gz/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6",
+      "sha256": "b142cefa199ec27cfe77c5da7514d4a82fdc208444dd0abef947efeada14b60d",
+      "archive": "downloads-miniaudio-source.tar.gz",
+      "strip_components": 1,
+      "commit": "877ea4a7c2601c7b0f2a44e83dfac42e6470fea6"
+    },
+    {
+      "name": "ogg",
+      "target": "miniaudio/external/ogg",
+      "url": "https://github.com/xiph/ogg/releases/download/v1.3.6/libogg-1.3.6.tar.gz",
+      "sha256": "83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638",
+      "archive": "miniaudio-external-ogg.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "opus",
+      "target": "miniaudio/external/opus",
+      "url": "https://codeload.github.com/xiph/opus/tar.gz/22244de5a79bd1d6d623c32e72bf1954b56235be",
+      "sha256": "3267aa969b2b26542417f57819a5bc25d5079355300307dd2dddc7c704aed418",
+      "archive": "opus-1.6.1-source-22244de5a79b.tar.gz",
+      "strip_components": 1,
+      "commit": "22244de5a79bd1d6d623c32e72bf1954b56235be"
+    },
+    {
+      "name": "opusfile",
+      "target": "miniaudio/external/opusfile",
+      "url": "https://github.com/xiph/opusfile/releases/download/v0.12/opusfile-0.12.tar.gz",
+      "sha256": "118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b",
+      "archive": "miniaudio-external-opusfile.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "premake",
+      "target": "build-tools/premake",
+      "url": "https://github.com/premake/premake-core/releases/download/v5.0.0/premake-5.0.0-windows.zip",
+      "sha256": "15e63506eed5dfd526b96c8e957a7feff2be6cfe70f46e353bfe4813b82e2fdc",
+      "archive": "build-tools-premake.zip",
+      "strip_components": 0
+    },
+    {
+      "name": "sqlite",
+      "target": "sqlite3",
+      "url": "https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip",
+      "sha256": "0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9",
+      "archive": "sqlite3.zip",
+      "strip_components": 1
+    },
+    {
+      "name": "vorbis",
+      "target": "miniaudio/external/vorbis",
+      "url": "https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.gz",
+      "sha256": "0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab",
+      "archive": "miniaudio-external-vorbis.tar.gz",
+      "strip_components": 1
+    },
+    {
+      "name": "zlib",
+      "target": "zlib",
+      "url": "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz",
+      "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
+      "archive": "zlib.tar.gz",
+      "strip_components": 1
+    }
+  ]
+}

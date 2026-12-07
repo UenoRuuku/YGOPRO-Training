@@ -61,7 +61,9 @@ project "YGOPro"
             local signing_script = path.getabsolute("../tools/sign_windows.py")
             postbuildcommands { 'python "' .. signing_script .. '" "%{cfg.buildtarget.abspath}"' }
         end
-        files "ygopro.rc"
+        -- Use the tracked resources directly; ignored gframe copies can be stale.
+        files { "../resource/gframe/ygopro.rc", "../resource/gframe/ygopro.ico" }
+        resincludedirs { "../resource/gframe" }
         links { "ws2_32", "iphlpapi", "winmm", "ole32", "uuid", "shell32" }
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
         if USE_DXSDK then

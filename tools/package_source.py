@@ -37,14 +37,10 @@ def main():
                 relative = file.relative_to(ROOT)
                 if file.is_file() and not any(part in (".git", ".github", "__pycache__") for part in relative.parts):
                     package.write(file, stem + "/" + relative.as_posix())
-        for name in ("build.py", "setup-dependencies.py"):
-            package.write(ROOT / "build-tools" / name, stem + "/build-tools/" + name)
-        dependencies = json.loads((ROOT / "build-tools/dependencies.json").read_text(encoding="utf-8"))
-        for dependency in dependencies:
-            dependency.pop("archive", None)  # Do not disclose the local workspace path.
+        dependencies = json.loads((ROOT / "tools/windows-dependencies.json").read_text(encoding="utf-8"))
         package.writestr(stem + "/DEPENDENCIES.json", json.dumps(dependencies, indent=2) + "\n")
         script_commit = subprocess.check_output(["git", "-C", "script", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        package.writestr(stem + "/BUILD-INFO.txt", "Source commit: " + commit + "\nCard scripts: " + script_commit + "\nWindows x64 / MSVC 2022 / AVX2 / OpenGL / Release\n\nExact library sources are included. Install Visual Studio C++ tools, Windows SDK, Python, Premake 5 and NASM 3.02. Place premake5.exe in the root and NASM on PATH (or in build-tools/nasm/), copy resource/gframe/ygopro.rc and ygopro.ico into gframe/, then follow README.md. Runtime art and databases are in the separate Windows portable package.\n")
+        package.writestr(stem + "/BUILD-INFO.txt", "Source commit: " + commit + "\nCard scripts: " + script_commit + "\nWindows x64 / MSVC 2022 / AVX2 / OpenGL / Release\n\nExact library sources are included. Install Visual Studio 2022 C++ tools, Windows SDK, Python 3.11+ and Git. Run python tools/setup_windows.py, then python tools/build_windows.py. Windows icon resources compile directly from resource/gframe/; do not copy them into gframe/. See docs/windows-build.md for runtime staging and packaging.\n")
     print(target.resolve(), target.stat().st_size, "bytes", flush=True)
 
 

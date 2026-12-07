@@ -51,7 +51,7 @@ Requirements:
   `lua`, `event`, `freetype`, `jpeg`, `png`, `zlib`, `sqlite3`, `lzma`, `irrlicht`, `miniaudio`
   (plus `miniaudio/external/{ogg,opus,opusfile,vorbis}`)
 
-The dependency sources are not committed. They are the versions used by the upstream CI:
+The dependency sources are not committed. The exact archive SHA256 values and source commits used by the Windows build are pinned in `tools/windows-dependencies.json`:
 
 | Directory | Version |
 | --- | --- |
@@ -63,24 +63,23 @@ The dependency sources are not committed. They are the versions used by the upst
 | zlib | 1.4 |
 | sqlite3 | sqlite-amalgamation 3.54.1 |
 | lzma | xz 5.8.4 |
-| irrlicht | `mercury233/irrlicht` (main) |
+| irrlicht | `mercury233/irrlicht` at `f213a81784a45b9adac6cec536e8f91acab1a4c0` |
 | miniaudio | 0.11.26 (`miniaudio_split` + `extras/decoders`) |
 | miniaudio/external | ogg 1.3.6, opus 1.6.1, opusfile 0.12, vorbis 1.3.7 |
 
-Then:
+Then run from the repository root (Python 3.11+):
 
 ```powershell
 git submodule update --init script
+python tools/setup_windows.py
+python tools/build_windows.py
 
-# Windows resources (ignored by git, copied from resource/)
-Copy-Item resource\gframe\ygopro.rc gframe\
-Copy-Item resource\gframe\ygopro.ico gframe\
-
-# put premake5.exe in the repository root
-.\premake5.exe vs2022 --no-dxsdk --use-simd=avx2
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe' `
-  build\YGOPro.sln /m /p:Configuration=Release /p:Platform=x64
+# Prepare small runtime assets; the original installation is read only.
+python tools/prepare_windows_runtime.py --source 'C:\Path\To\OriginalYGOPRO'
+python tools/package_windows.py --version v0.1.1 --output release/windows-preview
 ```
+
+Setup installs project-local Premake/NASM and dependency sources from the lock file. Windows resources compile directly from the tracked files in `resource/gframe/`; no manual icon copies are needed. Both build and packaging verify all embedded icon images against the tracked ICO. See [the Windows build guide](docs/windows-build.md).
 
 Output: `bin\release\x64\YGO-PRO-Training.exe`.
 
@@ -113,7 +112,7 @@ Or require signing at the end of every build by generating the VS solution with:
 .\premake5.exe vs2022 --no-dxsdk --use-simd=avx2 --sign-windows
 ```
 
-Build the generated solution as usual. The local `build-tools/build.py` wrapper also accepts `--sign`. Missing certificates, signing failures and verification failures stop a signed build; there is no unsigned fallback. Normal builds remain available without `--sign-windows`.
+Build the generated solution as usual. The committed `tools/build_windows.py` wrapper also accepts `--sign`. Missing certificates, signing failures and verification failures stop a signed build; there is no unsigned fallback. Normal builds remain available without `--sign-windows`.
 
 SignTool uses SHA-256 for the file digest and the RFC 3161 timestamp digest. The script signs a temporary copy, verifies Windows Authenticode trust, the selected signer and the timestamp, and only then replaces the original EXE. Leave signing until after the last binary/resource edit. Sign an installer separately if one is introduced. Signing identifies the publisher and protects file integrity; it does not guarantee that SmartScreen will immediately recognize a new application.
 
