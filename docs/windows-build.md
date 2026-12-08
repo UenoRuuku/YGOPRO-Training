@@ -26,7 +26,7 @@ python tools/build_windows.py
 
 ```powershell
 python tools/prepare_windows_runtime.py --source 'C:\Path\To\OriginalYGOPRO'
-python tools/package_windows.py --version v0.1.2 --output release/windows-preview
+python tools/package_windows.py --version v0.1.3 --output release/windows-preview
 ```
 
 输出程序位于 bin/release/x64/YGO-PRO-Training.exe，完整便携目录及 ZIP 位于指定的 release 子目录。已有同名成品时打包脚本会停止，请更换 --output。
@@ -47,6 +47,8 @@ python tools/windows_icons.py bin/release/x64/YGO-PRO-Training.exe
 
 ## 源码包与签名
 
-源码包会包含已提交的 tools 脚本、依赖锁文件及当前使用的依赖源码，不再依赖未上传的 build-tools 私有脚本。生成前先提交源码，再运行 python tools/package_source.py --version v0.1.2 --output release/source-preview。
+源码包会包含已提交的 tools 脚本、依赖锁文件及当前使用的依赖源码，不再依赖未上传的 build-tools 私有脚本。生成前先提交源码，再运行 python tools/package_source.py --version v0.1.3 --output release/source-preview。
 
 可信代码签名证书及私钥仍由发布设备单独配置；运行 python tools/build_windows.py --sign 会要求签名成功。私钥、机器路径、下载缓存和生成产物不进入 Git。
+
+视频导出使用 Windows SDK 自带的 Media Foundation 接口，不附带 FFmpeg。可运行 python tests/run_video_export.py 验证编码后端，再运行 python tests/run_video_export_integration.py 验证真实录像；后者需要 Pillow 和已配置资源的开发运行目录。

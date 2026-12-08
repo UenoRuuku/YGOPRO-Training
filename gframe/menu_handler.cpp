@@ -222,6 +222,36 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				mainGame->RefreshBot();
 				break;
 			}
+            case BUTTON_EXPORT_VIDEO: {
+                if(mainGame->lstReplayList->getSelected()<0) break;
+                mainGame->PopupElement(mainGame->wVideoExport);break;
+            }
+            case BUTTON_EXPORT_VIDEO_CANCEL: {
+                mainGame->videoExportLauncher.Cancel();
+                mainGame->HideElement(mainGame->wVideoExport);break;
+            }
+            case BUTTON_EXPORT_VIDEO_START: {
+                int selected=mainGame->lstReplayList->getSelected();if(selected<0) break;
+                VideoExportOptions options;
+                options.replay=std::filesystem::path(L"replay")/mainGame->lstReplayList->getListItem(selected);
+                bool hd=mainGame->cbVideoResolution->getSelected()==0;
+                options.width=hd?1920:1280;options.height=hd?1080:720;
+                if(mainGame->cbVideoOrientation->getSelected()==1) std::swap(options.width,options.height);
+                options.fps=mainGame->cbVideoFps->getSelected()==0?60:30;
+                options.effects=mainGame->chkVideoEffects->isChecked();options.music=mainGame->chkVideoMusic->isChecked();
+                std::wstring error;
+#ifdef _WIN32
+                void* owner=mainGame->hWnd;
+#else
+                void* owner=nullptr;
+#endif
+                if(mainGame->videoExportLauncher.Start(options,owner,error)) {
+                    mainGame->btnStartVideoExport->setEnabled(false);
+                    mainGame->btnStartVideoExport->setText(L"正在选择位置…");
+                }
+                else if(!error.empty()) {mainGame->stMessage->setText(error.c_str());mainGame->PopupElement(mainGame->wMessage);}
+                break;
+            }
 			case BUTTON_LOAD_REPLAY: {
 				int start_turn = 1;
 				if(mainGame->open_file) {

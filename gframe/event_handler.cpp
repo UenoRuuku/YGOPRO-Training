@@ -2086,6 +2086,26 @@ void ClientField::GetHoverField(int x, int y) {
                     x*mainGame->window_size.Width/1024.f,y*mainGame->window_size.Height/640.f,raised);
                 if(sequence>=0) {hovered_controler=0;hovered_location=pile?LOCATION_REMOVED:LOCATION_GRAVE;hovered_sequence=sequence;return;}
             }
+            const int inventoryLocations[]={LOCATION_DECK,LOCATION_EXTRA,LOCATION_GRAVE,LOCATION_REMOVED};
+            irr::core::vector2di pixel((int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f));
+            for(int player=0;player<2;++player) for(int index=0;index<(player?4:2);++index) {
+                if(layout.Counter(player,index).isPointInside(pixel)) {
+                    hovered_controler=player;hovered_location=inventoryLocations[index];hovered_sequence=0;return;
+                }
+            }
+            // Hidden physical piles no longer own any interactive field rectangle.
+            auto world=view.BoardPoint((float)x,(float)y);
+            int rule=mainGame->dInfo.duel_rule>=4?1:0;
+            auto contains=[&](irr::video::S3DVertex* vertices) {
+                return world.X>=std::min(vertices[0].Pos.X,vertices[3].Pos.X) && world.X<=std::max(vertices[0].Pos.X,vertices[3].Pos.X) &&
+                    world.Y>=std::min(vertices[0].Pos.Y,vertices[3].Pos.Y) && world.Y<=std::max(vertices[0].Pos.Y,vertices[3].Pos.Y);
+            };
+            for(int player=0;player<2;++player) {
+                if(contains(matManager.vFieldDeck[player]) || contains(matManager.vFieldExtra[player]) ||
+                    contains(matManager.vFieldGrave[player][rule]) || contains(matManager.vFieldRemove[player][rule])) {
+                    hovered_location=0;return;
+                }
+            }
             if(!layout.board.isPointInside({(int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f)}) &&
                !layout.hands[0].isPointInside({(int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f)}) &&
                !layout.hands[1].isPointInside({(int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f)})) {hovered_location=0;return;}

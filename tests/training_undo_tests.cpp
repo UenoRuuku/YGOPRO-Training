@@ -436,6 +436,8 @@ void VerifySavedReplay(TrainingDuel& session, const char* label) {
 		ReplayTestDirectory directory;
 		Check(replay.RecordTraining(session, L"Player", L"Training opponent"), "Recording failed");
 		Check(replay.SaveReplay(L"roundtrip"), "Saving failed");
+        static int videoFixture=0;wchar_t fixture[48];std::swprintf(fixture,48,L"video-case-%02d",++videoFixture);
+        Check(replay.SaveReplay(fixture), "Saving video integration fixture failed");
 		Check(replay.OpenReplay(L"roundtrip.yrp"), "Opening saved replay failed");
 	}
 	Check(replay.players.size() == 2 && replay.players[0] == L"Player", "Replay player names differ");

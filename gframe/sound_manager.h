@@ -1,6 +1,7 @@
 #ifndef SOUNDMANAGER_H
 #define SOUNDMANAGER_H
 
+#include <cstdint>
 #include <random>
 #include <string>
 #include <vector>
@@ -38,6 +39,8 @@ public:
 	void PlayMusic(wchar_t* music, bool loop);
 	void PlayBGM(int scene);
 	void StopBGM();
+    void ReadOfflineAudio(int16_t* stereo,unsigned frames);
+    bool OfflineAudioReady() const;
 	void SetSoundVolume(int volume);
 	void SetMusicVolume(int volume);
 };

@@ -16,6 +16,7 @@
 #include <memory>
 #include "ui_appearance.h"
 #include "replay_card_preview.h"
+#include "video_export.h"
 
 #ifdef _WIN32
 struct HWND__;
@@ -346,6 +347,19 @@ public:
 	int actionParam{};
 	bool ModernReplay() const { return appearance && appearance->Minimal() && dInfo.isReplay && dInfo.isStarted; }
 	bool replayLayoutActive=false;
+    bool videoExporting=false;
+    VideoExportLauncher videoExportLauncher;
+    irr::gui::IGUIButton* btnStartVideoExport{};
+    ReplayExportClock videoClock;
+    std::atomic<bool> videoExportCancelled{false},videoExportFailed{false};
+    std::mutex videoExportErrorMutex;
+    std::string videoExportError;
+    int RunVideoExport(const VideoExportOptions& options);
+    void FailVideoExport(const std::string& error);
+    irr::gui::IGUIButton* btnExportVideo{};
+    irr::gui::IGUIWindow* wVideoExport{};
+    irr::gui::IGUIComboBox *cbVideoOrientation{},*cbVideoResolution{},*cbVideoFps{};
+    irr::gui::IGUICheckBox *chkVideoEffects{},*chkVideoMusic{};
 	ReplayCardPreview replayCardPreview;
 	int showingcode{};
 	const wchar_t* showingtext{};

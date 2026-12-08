@@ -26,7 +26,7 @@ struct DuelView {
         float cy=(h*320.f/640.f-h/2)/scale;
         if(replay) {
             ReplayView layout(size);
-            scale=std::max(.001f,std::min(layout.board.getWidth()/10.f,layout.board.getHeight()/8.2f));
+            scale=std::max(.001f,std::min(layout.board.getWidth()/ReplayView::BoardWidth,layout.board.getHeight()/ReplayView::BoardHeight));
             cx=3.95f-(layout.board.getCenter().X-w/2)/scale;
             cy=-(layout.board.getCenter().Y-h/2)/scale;
         }

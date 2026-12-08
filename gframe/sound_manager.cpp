@@ -2,6 +2,8 @@
 #include "game.h"
 #include "file_system.h"
 #include "resource_manager.h"
+#include <memory>
+#include <algorithm>
 #ifdef YGOPRO_USE_MINIAUDIO
 #include <miniaudio.h>
 #ifdef YGOPRO_MINIAUDIO_SUPPORT_OPUS_VORBIS
@@ -23,9 +25,11 @@ struct SoundManager::MiniAudioImpl {
 	ma_resource_manager resourceManager;
 	bool resourceManagerInitialized{};
 #endif
+    std::vector<std::unique_ptr<ma_sound>> offlineSounds;
 	wchar_t currentPlayingMusic[1024]{};
 
 	~MiniAudioImpl() {
+        for(auto& sound:offlineSounds) ma_sound_uninit(sound.get());
 		if(soundBGMInitialized)
 			ma_sound_uninit(&soundBGM);
 		if(engineMusicInitialized)
@@ -58,6 +62,7 @@ bool SoundManager::Init() {
 		return true;
 	miniAudio = new MiniAudioImpl{};
 	auto engineConfig = ma_engine_config_init();
+    if(mainGame->videoExporting) {engineConfig.noDevice=MA_TRUE;engineConfig.channels=2;engineConfig.sampleRate=48000;}
 #ifdef YGOPRO_MINIAUDIO_SUPPORT_OPUS_VORBIS
 	ma_decoding_backend_vtable* pCustomBackendVTables[] =
 	{
@@ -112,7 +117,7 @@ void SoundManager::RefreshBGMDir(std::wstring path, int scene) {
 	std::wstring search = resources.SoundPath(std::filesystem::path(L"BGM")/path).wstring();
 	FileSystem::TraversalDir(search.c_str(), [this, &path, scene](const wchar_t* name, bool isdir) {
 		if(!isdir && (
-			IsExtension(name, L".mp3")
+			IsExtension(name, L".mp3") || IsExtension(name, L".wav")
 #if defined(YGOPRO_MINIAUDIO_SUPPORT_OPUS_VORBIS)
 			|| IsExtension(name, L".ogg")
 #endif
@@ -260,7 +265,14 @@ void SoundManager::PlaySoundEffect(int sound) {
 	std::string soundPath = resources.SoundPath(soundName + ".wav").u8string();
 	SetSoundVolume(mainGame->gameConf.sound_volume);
 #ifdef YGOPRO_USE_MINIAUDIO
-	if(miniAudio && miniAudio->engineSoundInitialized)
+	if(mainGame->videoExporting && miniAudio && miniAudio->engineSoundInitialized) {
+        auto sound=std::make_unique<ma_sound>();
+        if(ma_sound_init_from_file(&miniAudio->engineSound,soundPath.c_str(),MA_SOUND_FLAG_DECODE|MA_SOUND_FLAG_NO_SPATIALIZATION,nullptr,nullptr,sound.get())==MA_SUCCESS) {
+            ma_sound_start(sound.get());miniAudio->offlineSounds.push_back(std::move(sound));
+        }
+        return;
+    }
+    if(miniAudio && miniAudio->engineSoundInitialized)
 		ma_engine_play_sound(&miniAudio->engineSound, soundPath.c_str(), nullptr);
 #endif
 #endif // YGOPRO_USE_AUDIO
@@ -310,7 +322,7 @@ void SoundManager::PlayMusic(wchar_t* music, bool loop) {
 		StopBGM();
 		SetMusicVolume(mainGame->gameConf.music_volume);
 #ifdef YGOPRO_USE_MINIAUDIO
-		if(!miniAudio || !miniAudio->engineMusicInitialized || ma_sound_init_from_file_w(&miniAudio->engineMusic, music, MA_SOUND_FLAG_ASYNC | MA_SOUND_FLAG_STREAM, nullptr, nullptr, &miniAudio->soundBGM) != MA_SUCCESS)
+		if(!miniAudio || !miniAudio->engineMusicInitialized || ma_sound_init_from_file_w(&miniAudio->engineMusic, music, mainGame->videoExporting?MA_SOUND_FLAG_DECODE:(MA_SOUND_FLAG_ASYNC | MA_SOUND_FLAG_STREAM), nullptr, nullptr, &miniAudio->soundBGM) != MA_SUCCESS)
 			return;
 		miniAudio->soundBGMInitialized = true;
 		BufferIO::CopyWStr(music, miniAudio->currentPlayingMusic, 1024);
@@ -345,6 +357,27 @@ void SoundManager::StopBGM() {
 	memset(miniAudio->currentPlayingMusic, 0, sizeof(miniAudio->currentPlayingMusic));
 	ma_sound_uninit(&miniAudio->soundBGM);
 	miniAudio->soundBGMInitialized = false;
+#endif
+}
+bool SoundManager::OfflineAudioReady() const {
+#ifdef YGOPRO_USE_MINIAUDIO
+    return miniAudio && miniAudio->engineSoundInitialized && miniAudio->engineMusicInitialized;
+#else
+    return false;
+#endif
+}
+void SoundManager::ReadOfflineAudio(int16_t* stereo,unsigned frames) {
+    std::fill(stereo,stereo+frames*2,0);
+#ifdef YGOPRO_USE_MINIAUDIO
+    if(!miniAudio || !mainGame->videoExporting) return;
+    std::vector<float> effects(frames*2),music(frames*2);
+    if(miniAudio->engineSoundInitialized) ma_engine_read_pcm_frames(&miniAudio->engineSound,effects.data(),frames,nullptr);
+    if(miniAudio->engineMusicInitialized) ma_engine_read_pcm_frames(&miniAudio->engineMusic,music.data(),frames,nullptr);
+    for(unsigned i=0;i<frames*2;++i) stereo[i]=(int16_t)(std::max(-1.f,std::min(1.f,effects[i]+music[i]))*32767.f);
+    auto& sounds=miniAudio->offlineSounds;
+    sounds.erase(std::remove_if(sounds.begin(),sounds.end(),[](const std::unique_ptr<ma_sound>& sound) {
+        if(!ma_sound_at_end(sound.get())) return false;ma_sound_uninit(sound.get());return true;
+    }),sounds.end());
 #endif
 }
 void SoundManager::SetSoundVolume(int volume) {

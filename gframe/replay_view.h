@@ -9,23 +9,29 @@ enum class ReplayStrip { SelfHand, OpponentHand, Grave, Banished };
 struct ReplayView {
     irr::core::dimension2du viewport;
     bool portrait;
-    irr::core::recti board, info, image, details, controls, hud[2], hands[2], piles[2];
+    static constexpr float BoardWidth=8.f,BoardHeight=6.7f;
+    irr::core::recti board, info, image, details, controls, status, hud[2], counters[2], hands[2], piles[2];
     explicit ReplayView(irr::core::dimension2du size):viewport(size),portrait(size.Height>size.Width) {
         float w=(float)std::max(1u,size.Width),h=(float)std::max(1u,size.Height);
         auto r=[&](float a,float b,float c,float d) {return irr::core::recti((int)std::lround(a*w),(int)std::lround(b*h),(int)std::lround(c*w),(int)std::lround(d*h));};
         if(portrait) {
-            board=r(.02f,.22f,.68f,.71f);
-            hands[1]=r(.02f,.075f,.68f,.205f);hands[0]=r(.02f,.775f,.68f,.935f);
-            hud[1]=r(.02f,.025f,.68f,.065f);hud[0]=r(.02f,.725f,.68f,.765f);
-            piles[0]=r(.705f,.025f,.835f,.925f);piles[1]=r(.85f,.025f,.98f,.925f);
-            controls=r(.02f,.95f,.98f,.99f);
+            // Keep the two reference columns narrow; the field receives most of the width.
+            board=r(.012f,.25f,.788f,.725f);
+            hands[1]=r(.012f,.055f,.788f,.19f);hands[0]=r(.012f,.765f,.788f,.93f);
+            hud[1]=r(.012f,.015f,.788f,.05f);hud[0]=r(.012f,.94f,.788f,.972f);
+            counters[1]=r(.012f,.20f,.788f,.223f);counters[0]=r(.012f,.735f,.788f,.758f);
+            status=r(.012f,.225f,.788f,.245f);
+            piles[0]=r(.804f,.025f,.891f,.965f);piles[1]=r(.904f,.025f,.991f,.965f);
+            controls=r(.012f,.98f,.991f,.998f);
         } else {
-            info=r(.008f,.015f,.19f,.985f);image=r(.008f,.015f,.19f,.43f);details=r(.008f,.445f,.19f,.985f);
-            board=r(.205f,.21f,.735f,.765f);
-            hands[1]=r(.205f,.07f,.735f,.195f);hands[0]=r(.205f,.785f,.735f,.94f);
-            hud[1]=r(.205f,.015f,.735f,.055f);hud[0]=r(.205f,.955f,.735f,.99f);
-            piles[0]=r(.755f,.065f,.99f,.465f);piles[1]=r(.755f,.50f,.99f,.90f);
-            controls=r(.755f,.93f,.99f,.99f);
+            info=r(.008f,.015f,.145f,.985f);image=r(.008f,.015f,.145f,.36f);details=r(.008f,.375f,.145f,.985f);
+            board=r(.155f,.20f,.817f,.815f);
+            hands[1]=r(.155f,.055f,.817f,.135f);hands[0]=r(.155f,.86f,.817f,.95f);
+            hud[1]=r(.155f,.01f,.817f,.05f);hud[0]=r(.155f,.96f,.817f,.995f);
+            counters[1]=r(.155f,.14f,.817f,.164f);counters[0]=r(.155f,.825f,.817f,.851f);
+            status=r(.155f,.167f,.817f,.193f);
+            piles[0]=r(.83f,.025f,.992f,.455f);piles[1]=r(.83f,.485f,.992f,.915f);
+            controls=r(.83f,.94f,.992f,.99f);
         }
     }
     irr::core::recti Reference(irr::core::recti r) const {
@@ -36,6 +42,12 @@ struct ReplayView {
         if(kind==ReplayStrip::SelfHand) return hands[0];
         if(kind==ReplayStrip::OpponentHand) return hands[1];
         return piles[kind==ReplayStrip::Banished?1:0];
+    }
+    irr::core::recti Counter(int player,int index) const {
+        auto area=counters[player];int count=player?4:2;
+        int left=area.UpperLeftCorner.X+area.getWidth()*index/count;
+        int right=area.UpperLeftCorner.X+area.getWidth()*(index+1)/count;
+        return {left,area.UpperLeftCorner.Y,right,area.LowerRightCorner.Y};
     }
     int HeaderHeight() const { return std::max(18,std::min(32,(int)(viewport.Height*.035f))); }
     irr::core::rectf Card(ReplayStrip kind,int count,int sequence,bool hovered=false) const {

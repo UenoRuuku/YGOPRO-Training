@@ -47,6 +47,7 @@ bool ImageManager::Initial() {
 	return true;
 }
 void ImageManager::SetDevice(irr::IrrlichtDevice* dev) {
+    renderThread=std::this_thread::get_id();
 	device = dev;
 	driver = dev->getVideoDriver();
 	irrFileSystem = dev->getFileSystem();
@@ -249,6 +250,11 @@ irr::video::ITexture* ImageManager::GetTexture(int code, bool fit) {
 	}
 	auto tit = tMap[fit ? 1 : 0].find(code);
 	if(tit == tMap[fit ? 1 : 0].end()) {
+        if(mainGame->videoExporting) {
+            // GPU uploads belong to the render thread, with no asynchronous replacement.
+            if(std::this_thread::get_id()!=renderThread) return fit?tUnknownFit:tUnknown;
+            auto texture=GetTexture(code,width,height);tMap[fit?1:0][code]=texture;return texture?texture:(fit?tUnknownFit:tUnknown);
+        }
 		loader.Enqueue({code,fit ? 1 : 0,width,height});
 		return fit ? tUnknownFit : tUnknown;
 	}

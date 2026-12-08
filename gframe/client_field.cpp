@@ -1039,6 +1039,13 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
 		break;
 	}
 	}
+    if(mainGame->ModernReplay() && (location==LOCATION_DECK || location==LOCATION_EXTRA ||
+        (controler==1 && (location==LOCATION_GRAVE || location==LOCATION_REMOVED)))) {
+        int index=location==LOCATION_DECK?0:location==LOCATION_EXTRA?1:location==LOCATION_GRAVE?2:3;
+        auto center=ReplayView(mainGame->window_size).Counter(controler,index).getCenter();
+        *t=DuelView(mainGame->window_size,true).BoardPoint(center.X*1024.f/mainGame->window_size.Width,center.Y*640.f/mainGame->window_size.Height);
+        t->Z=.5f+sequence*.001f;
+    }
 	if(setTrans) {
 		pcard->mTransform.setTranslation(*t);
 		pcard->mTransform.setRotationRadians(*r);

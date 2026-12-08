@@ -2,6 +2,7 @@
 #define REPLAY_H
 
 #include <cstdio>
+#include <algorithm>
 #include <vector>
 #include <string>
 #include "deck.h"
@@ -108,6 +109,7 @@ public:
 	void Reset();
 	void SkipInfo();
 	bool IsReplaying() const;
+    double Progress() const {return replay_size>info_offset?std::min(1.0,double(data_position>info_offset?data_position-info_offset:0)/double(replay_size-info_offset)):1.0;}
 	bool SaveDeck(size_t index, const wchar_t* filename);
 
 	FILE* fp{ nullptr };

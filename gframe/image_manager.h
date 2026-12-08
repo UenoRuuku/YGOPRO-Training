@@ -2,6 +2,7 @@
 #define IMAGEMANAGER_H
 
 #include <unordered_map>
+#include <thread>
 #include "card_image_loader.h"
 #include <irrTypes.h>
 
@@ -21,6 +22,7 @@ namespace ygo {
 
 class ImageManager {
 private:
+    std::thread::id renderThread;
 	irr::video::ITexture* addTexture(const char* name, irr::video::IImage* srcimg, irr::s32 width, irr::s32 height);
 	CardImageLoader loader{[this](const CardImageLoader::Request& request) { return DecodeCardImage(request); }};
 	CardImageLoader::Image DecodeCardImage(const CardImageLoader::Request& request);

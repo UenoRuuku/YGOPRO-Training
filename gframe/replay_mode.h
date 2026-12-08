@@ -2,6 +2,7 @@
 #define REPLAY_MODE_H
 
 #include <cstdint>
+#include <atomic>
 #include <vector>
 #include "replay.h"
 
@@ -10,13 +11,13 @@ namespace ygo {
 class ReplayMode {
 private:
 	static intptr_t pduel;
-	static bool is_continuing;
-	static bool is_closing;
-	static bool is_pausing;
-	static bool is_paused;
-	static bool is_swaping;
-	static bool is_restarting;
-	static bool exit_pending;
+	static std::atomic<bool> is_continuing;
+	static std::atomic<bool> is_closing;
+	static std::atomic<bool> is_pausing;
+	static std::atomic<bool> is_paused;
+	static std::atomic<bool> is_swaping;
+	static std::atomic<bool> is_restarting;
+	static std::atomic<bool> exit_pending;
 	static int skip_turn;
 	static int current_step;
 	static int skip_step;

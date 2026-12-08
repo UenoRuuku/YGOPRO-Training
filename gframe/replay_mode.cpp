@@ -10,13 +10,13 @@ namespace ygo {
 
 intptr_t ReplayMode::pduel = 0;
 Replay ReplayMode::cur_replay;
-bool ReplayMode::is_continuing = true;
-bool ReplayMode::is_closing = false;
-bool ReplayMode::is_pausing = false;
-bool ReplayMode::is_paused = false;
-bool ReplayMode::is_swaping = false;
-bool ReplayMode::is_restarting = false;
-bool ReplayMode::exit_pending = false;
+std::atomic<bool> ReplayMode::is_continuing = true;
+std::atomic<bool> ReplayMode::is_closing = false;
+std::atomic<bool> ReplayMode::is_pausing = false;
+std::atomic<bool> ReplayMode::is_paused = false;
+std::atomic<bool> ReplayMode::is_swaping = false;
+std::atomic<bool> ReplayMode::is_restarting = false;
+std::atomic<bool> ReplayMode::exit_pending = false;
 int ReplayMode::skip_turn = 0;
 int ReplayMode::current_step = 0;
 int ReplayMode::skip_step = 0;
@@ -70,6 +70,7 @@ void ReplayMode::ReplayThread() {
 	set_card_reader(DataManager::CardReader);
 	set_message_handler(ReplayMode::MessageHandler);
 	if(!StartDuel()) {
+        if(mainGame->videoExporting) mainGame->FailVideoExport("Could not rebuild the replay");
 		EndDuel();
 		return;
 	}
@@ -169,6 +170,7 @@ bool ReplayMode::StartDuel() {
 	}
 	if(rh.flag & REPLAY_TRAINING) {
 		pduel = cur_replay.CreateTrainingDuel();
+        if(!pduel) return false;
 	} else if(rh.id == REPLAY_ID_YRP1) {
 		std::mt19937 rnd(rh.seed);
 		pduel = create_duel(rnd());
@@ -230,7 +232,8 @@ bool ReplayMode::StartDuel() {
 	return true;
 }
 void ReplayMode::EndDuel() {
-	end_duel(pduel);
+    if(pduel) end_duel(pduel);
+    if(mainGame->videoExporting) return;
 	if(!is_closing) {
 		mainGame->actionSignal.Reset();
 		mainGame->gMutex.lock();
@@ -313,6 +316,7 @@ bool ReplayMode::ReplayAnalyze(unsigned char* msg, unsigned int len) {
 		mainGame->dInfo.curMsg = BufferIO::Read<uint8_t>(pbuf);
 		switch (mainGame->dInfo.curMsg) {
 		case MSG_RETRY: {
+            if(mainGame->videoExporting) {mainGame->FailVideoExport("The replay diverged or its card scripts are incompatible");return false;}
 			if(mainGame->dInfo.isReplaySkiping) {
 				mainGame->dInfo.isReplaySkiping = false;
 				mainGame->dField.RefreshAllCards();
@@ -928,6 +932,7 @@ void ReplayMode::ReplayReload() {
 uint32_t ReplayMode::MessageHandler(intptr_t fduel, uint32_t type) {
 	char msgbuf[1024];
 	get_log_message(fduel, msgbuf);
+	if(mainGame->videoExporting) mainGame->FailVideoExport(std::string("Card script error: ")+msgbuf);
 	mainGame->AddDebugMsg(msgbuf);
 	return 0;
 }

@@ -112,7 +112,8 @@ bool Game::Initialize() {
 		params.DriverType = irr::video::EDT_DIRECT3D9;
 	else
 		params.DriverType = irr::video::EDT_OPENGL;
-	params.WindowSize = irr::core::dimension2d<irr::u32>(gameConf.window_width, gameConf.window_height);
+	params.WindowSize = videoExporting?irr::core::dimension2du(960,640):irr::core::dimension2du(gameConf.window_width,gameConf.window_height);
+    if(videoExporting) {params.DriverType=irr::video::EDT_OPENGL;params.AntiAlias=0;gameConf.use_d3d=false;gameConf.window_maximized=false;}
 	device = irr::createDeviceEx(params);
 #ifdef __APPLE__
 	FixMacOSBundleWorkingDirectory();
@@ -904,6 +905,18 @@ bool Game::Initialize() {
 	btnDeleteReplay = env->addButton(irr::core::rect<irr::s32>(360, 355, 460, 380), wReplay, BUTTON_DELETE_REPLAY, dataManager.GetSysString(1361));
 	btnRenameReplay = env->addButton(irr::core::rect<irr::s32>(360, 385, 460, 410), wReplay, BUTTON_RENAME_REPLAY, dataManager.GetSysString(1362));
 	btnReplayCancel = env->addButton(irr::core::rect<irr::s32>(470, 385, 570, 410), wReplay, BUTTON_CANCEL_REPLAY, dataManager.GetSysString(1347));
+    btnExportVideo=env->addButton({360,325,460,350},wReplay,BUTTON_EXPORT_VIDEO,L"导出视频");
+    wVideoExport=env->addWindow({262,160,762,460},false,L"导出录像视频");
+    wVideoExport->getCloseButton()->setVisible(false);wVideoExport->setVisible(false);
+    auto videoLabel=[&](const wchar_t* label,int y) {env->addStaticText(label,{24,y,170,y+28},false,true,wVideoExport);};
+    videoLabel(L"画面方向",44);videoLabel(L"清晰度",88);videoLabel(L"帧率",132);
+    cbVideoOrientation=env->addComboBox({180,42,470,74},wVideoExport);cbVideoOrientation->addItem(L"横屏 16:9");cbVideoOrientation->addItem(L"竖屏 9:16");
+    cbVideoResolution=env->addComboBox({180,86,470,118},wVideoExport);cbVideoResolution->addItem(L"1080p");cbVideoResolution->addItem(L"720p");
+    cbVideoFps=env->addComboBox({180,130,470,162},wVideoExport);cbVideoFps->addItem(L"60 fps");cbVideoFps->addItem(L"30 fps");
+    chkVideoEffects=env->addCheckBox(chkEnableSound->isChecked(),{24,182,240,210},wVideoExport,-1,L"游戏音效");
+    chkVideoMusic=env->addCheckBox(chkEnableMusic->isChecked(),{270,182,470,210},wVideoExport,-1,L"背景音乐");
+    env->addButton({220,246,320,280},wVideoExport,BUTTON_EXPORT_VIDEO_CANCEL,L"取消");
+    btnStartVideoExport=env->addButton({330,246,470,280},wVideoExport,BUTTON_EXPORT_VIDEO_START,L"选择位置并导出");
 	btnExportDeck = env->addButton(irr::core::rect<irr::s32>(470, 325, 570, 350), wReplay, BUTTON_EXPORT_DECK, dataManager.GetSysString(1369));
 	env->addStaticText(dataManager.GetSysString(1349), irr::core::rect<irr::s32>(360, 30, 570, 50), false, true, wReplay);
 	stReplayInfo = env->addStaticText(L"", irr::core::rect<irr::s32>(360, 60, 570, 320), false, true, wReplay);
@@ -1173,7 +1186,7 @@ bool Game::Initialize() {
     appearance->AddTrainingControl(btnTrainingStart, {550,430,668,466});
     appearance->AddPrimaryButton(btnTrainingStart);
     for(auto* dialog : {wLanWindow,wCreateHost,wHostPrepare,wHand,wFTSelect,wMessage,wSurrender,
-        wANCard,wANAttribute,wANRace,wDeckManage,wDMQuery,wReplay,wSinglePlay,wTrainingRules,wTrainingSearch,wReplaySave})
+        wANCard,wANAttribute,wANRace,wDeckManage,wDMQuery,wReplay,wVideoExport,wSinglePlay,wTrainingRules,wTrainingSearch,wReplaySave})
         appearance->BindDialog(dialog);
     appearance->BindConfirmationDialog(wQuery,stQMessage,btnYes,btnNo);
     appearance->SetConfirmationOrder(gameConf.swap_yes_no_button);
@@ -1206,6 +1219,13 @@ void Game::MainLoop() {
 	auto lastFrameTime = std::chrono::steady_clock::now();
 	constexpr auto targetFrameDuration = std::chrono::microseconds(16667);
 	while(device->run()) {
+        bool launched=false;std::wstring exportError;
+        if(videoExportLauncher.Poll(launched,exportError)) {
+            btnStartVideoExport->setEnabled(true);
+            btnStartVideoExport->setText(L"选择位置并导出");
+            if(launched) HideElement(wVideoExport);
+            else if(!exportError.empty()) {stMessage->setText(exportError.c_str());PopupElement(wMessage);}
+        }
 		auto size = driver->getScreenSize();
 		if(window_size != size) {
 			window_size = size;
@@ -1336,6 +1356,7 @@ void Game::MainLoop() {
 	else
 		timeEndPeriod(1);
 #endif
+	videoExportLauncher.Shutdown();
 	DuelClient::StopClient(CLIENT_CLOSE_REASON_EXIT);
 	if(dInfo.isSingleMode)
 		SingleMode::StopPlay(true);

@@ -47,3 +47,12 @@ project "CardImageLoaderTests"
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
         links { "opengl32", "gdi32", "winmm", "imm32" }
     filter {}
+
+project "VideoExportTests"
+    kind "ConsoleApp"
+    cppdialect "C++17"
+    files { "video_export_tests.cpp", "../gframe/video_export.cpp", "../gframe/video_export.h" }
+    filter "system:windows"
+        defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
+        links { "mfplat", "mfreadwrite", "mfuuid", "ole32", "advapi32", "uuid", "shell32", "user32" }
+    filter {}

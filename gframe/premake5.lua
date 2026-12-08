@@ -64,7 +64,7 @@ project "YGOPro"
         -- Use the tracked resources directly; ignored gframe copies can be stale.
         files { "../resource/gframe/ygopro.rc", "../resource/gframe/ygopro.ico" }
         resincludedirs { "../resource/gframe" }
-        links { "ws2_32", "iphlpapi", "winmm", "ole32", "uuid", "shell32" }
+        links { "ws2_32", "iphlpapi", "winmm", "ole32", "advapi32", "uuid", "shell32", "mfplat", "mfreadwrite", "mfuuid" }
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
         if USE_DXSDK then
             defines { "IRR_COMPILE_WITH_DX9_DEV_PACK" }

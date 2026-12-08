@@ -58,11 +58,30 @@ static int mymain(int wargc, const wchar_t* const wargv[]) {
             return ok?EXIT_SUCCESS:EXIT_FAILURE;
         }
     }
+    ygo::VideoExportOptions exportOptions;bool exporting=false;
+    for(int i=1;i<wargc;++i) {
+        const wchar_t* arg=wargv[i];
+        auto next=[&]() -> const wchar_t* {return i+1<wargc?wargv[++i]:L"";};
+        if(!std::wcscmp(arg,L"--export-replay")) {exporting=true;exportOptions.replay=next();}
+        else if(!std::wcscmp(arg,L"--export-output")) exportOptions.output=next();
+        else if(!std::wcscmp(arg,L"--export-report")) exportOptions.report=next();
+        else if(!std::wcscmp(arg,L"--export-poster")) exportOptions.poster=next();
+        else if(!std::wcscmp(arg,L"--export-fps")) exportOptions.fps=(unsigned)std::wcstoul(next(),nullptr,10);
+        else if(!std::wcscmp(arg,L"--export-size")) {unsigned w=0,h=0;std::swscanf(next(),L"%ux%u",&w,&h);exportOptions.width=w;exportOptions.height=h;}
+        else if(!std::wcscmp(arg,L"--export-cancel-after")) exportOptions.cancelAfterTicks=std::wcstoull(next(),nullptr,10);
+        else if(!std::wcscmp(arg,L"--export-no-effects")) exportOptions.effects=false;
+        else if(!std::wcscmp(arg,L"--export-no-music")) exportOptions.music=false;
+        else if(!std::wcscmp(arg,L"--export-overwrite")) exportOptions.overwrite=true;
+        else if(!std::wcscmp(arg,L"--export-quiet")) exportOptions.quiet=true;
+        else if(!std::wcscmp(arg,L"--export-interactive")) exportOptions.interactive=true;
+    }
+    if(exporting && !exportOptions.Valid(resourceStatus)) {std::cerr<<resourceStatus<<std::endl;return EXIT_FAILURE;}
     bool showSettings=false;
     for(int i=1;i<wargc;++i) if(!std::wcscmp(wargv[i],L"--resource-settings")) showSettings=true;
     bool loaded=ygo::resources.Load(resourceStatus);
     if(showSettings) { ygo::ShowResourceSettings(!loaded); return EXIT_SUCCESS; }
     if(!loaded) {
+        if(exporting) {std::cerr<<resourceStatus<<std::endl;return EXIT_FAILURE;}
         if(!ygo::ShowResourceSettings(true)) return EXIT_SUCCESS;
         if(!ygo::resources.Load(resourceStatus)) return EXIT_FAILURE;
     }
@@ -78,9 +97,17 @@ static int mymain(int wargc, const wchar_t* const wargv[]) {
 #endif //_WIN32
 	ygo::Game _game;
 	ygo::mainGame = &_game;
+    ygo::mainGame->videoExporting=exporting;
 	if(!ygo::mainGame->Initialize())
 		return EXIT_FAILURE;
 
+    if(exporting) {
+        int result=ygo::mainGame->RunVideoExport(exportOptions);
+#ifdef _WIN32
+        WSACleanup();
+#endif
+        return result;
+    }
 	bool keep_on_return = false;
 	bool deckCategorySpecified = false;
 	bool training_mode = false;
