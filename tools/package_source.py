@@ -11,7 +11,7 @@ DEPS = ("lua", "event", "freetype", "jpeg", "png", "zlib", "sqlite3", "lzma", "i
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="v0.1.1", choices=["v0.1", "v0.1.1"])
+    parser.add_argument("--version", default="v0.1.2", choices=["v0.1", "v0.1.1", "v0.1.2"])
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     args.output = args.output or ROOT / "release" / args.version

@@ -60,6 +60,7 @@ bool ReplayMode::ReadReplayResponse() {
 void ReplayMode::ReplayThread() {
 	const auto& rh = cur_replay.pheader.base;
 	mainGame->dInfo.Clear();
+	mainGame->replayCardPreview.Reset();
 	mainGame->dInfo.isFirst = true;
 	mainGame->dInfo.isTag = !!(rh.flag & REPLAY_TAG);
 	mainGame->dInfo.isSingleMode = !!(rh.flag & REPLAY_SINGLE_MODE);
@@ -263,6 +264,7 @@ void ReplayMode::Restart(bool refresh) {
 	mainGame->dInfo.isInDuel = false;
 	mainGame->dInfo.isFinished = true;
 	mainGame->dField.Clear();
+	mainGame->replayCardPreview.Reset();
 	//mainGame->device->setEventReceiver(&mainGame->dField);
 	cur_replay.Rewind();
 	mainGame->dInfo.tag_player[0] = false;

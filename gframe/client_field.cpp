@@ -116,6 +116,10 @@ ClientCard* ClientField::CreateCard() {
 	cards_.emplace_back(std::make_unique<ClientCard>(this));
 	return cards_.back().get();
 }
+bool ClientField::ContainsCard(const ClientCard* pcard) const {
+	return std::any_of(cards_.begin(), cards_.end(),
+		[pcard](const std::unique_ptr<ClientCard>& card) { return card.get() == pcard; });
+}
 void ClientField::DestroyCard(ClientCard* pcard) {
 	if (!pcard)
 		return;
@@ -584,7 +588,7 @@ void ClientField::ShowSelectOption(int select_hint) {
 	bool quickmode = true;
 	mainGame->gMutex.lock();
 	for(auto option : select_options) {
-		if(mainGame->GetGUIFontDimension(dataManager.GetDesc(option)).Width > 310) {
+		if(mainGame->GetGUIFontDimension(dataManager.GetDesc(option)).Width > 500) {
 			quickmode = false;
 			break;
 		}
@@ -608,11 +612,11 @@ void ClientField::ShowSelectOption(int select_hint) {
 		int newheight = 30 + 40 * (scrollbar ? 5 : count);
 		int oldheight = pos.LowerRightCorner.Y - pos.UpperLeftCorner.Y;
 		pos.UpperLeftCorner.Y = pos.UpperLeftCorner.Y + (oldheight - newheight) / 2;
-		pos.LowerRightCorner.X = pos.UpperLeftCorner.X + (scrollbar ? 375 : 350);
+		pos.LowerRightCorner.X = pos.UpperLeftCorner.X + (scrollbar ? 565 : 540);
 		pos.LowerRightCorner.Y = pos.UpperLeftCorner.Y + newheight;
 		mainGame->wOptions->setRelativePosition(pos);
 	} else {
-		mainGame->SetStaticText(mainGame->stOptions, 310, mainGame->guiFont, dataManager.GetDesc(select_options[0]));
+		mainGame->SetStaticText(mainGame->stOptions, 500, mainGame->guiFont, dataManager.GetDesc(select_options[0]));
 		mainGame->stOptions->setVisible(true);
 		mainGame->btnOptionp->setVisible(false);
 		mainGame->btnOptionn->setVisible(count > 1);
@@ -620,7 +624,7 @@ void ClientField::ShowSelectOption(int select_hint) {
 		for(int i = 0; i < 5; i++)
 			mainGame->btnOption[i]->setVisible(false);
 		irr::core::recti pos = mainGame->wOptions->getRelativePosition();
-		pos.LowerRightCorner.Y = pos.UpperLeftCorner.Y + 140;
+		pos.LowerRightCorner.Y = pos.UpperLeftCorner.Y + 260;
 		mainGame->wOptions->setRelativePosition(pos);
 	}
 	if(select_hint)
@@ -799,6 +803,19 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
 	int sequence = pcard->sequence;
 	int location = pcard->location;
 	int rule = (mainGame->dInfo.duel_rule >= 4) ? 1 : 0;
+    if(mainGame->ModernReplay() && (location==LOCATION_HAND || (controler==0 && (location==LOCATION_GRAVE || location==LOCATION_REMOVED)))) {
+        ReplayStrip strip=location==LOCATION_HAND?(controler?ReplayStrip::OpponentHand:ReplayStrip::SelfHand):
+            (location==LOCATION_GRAVE?ReplayStrip::Grave:ReplayStrip::Banished);
+        int count=location==LOCATION_HAND?(int)hand[controler].size():(location==LOCATION_GRAVE?(int)grave[0].size():(int)remove[0].size());
+        ReplayView layout(mainGame->window_size);DuelView view(mainGame->window_size,true);
+        auto center=layout.Card(strip,count,sequence,pcard->is_hovered).getCenter();
+        *t=view.BoardPoint(center.X*1024.f/mainGame->window_size.Width,center.Y*640.f/mainGame->window_size.Height);
+        t->Z=pcard->is_hovered?2.f:.5f+sequence*.001f;
+        bool hidden=location==LOCATION_HAND?!pcard->code:(location==LOCATION_REMOVED && (pcard->position&POS_FACEDOWN));
+        *r={0,hidden?3.1415926f:0.f,0};
+        if(setTrans) {pcard->mTransform.setTranslation(*t);pcard->mTransform.setRotationRadians(*r);}
+        return;
+    }
 	const float overlay_buttom = 0.0f;
 	const float material_height = 0.003f;
 	const float mzone_buttom = 0.020f;

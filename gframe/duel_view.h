@@ -1,6 +1,7 @@
 #ifndef YGO_DUEL_VIEW_H
 #define YGO_DUEL_VIEW_H
 #include <irrlicht.h>
+#include "replay_view.h"
 #include <algorithm>
 #include <cmath>
 namespace ygo {
@@ -10,15 +11,26 @@ struct DuelView {
     irr::core::dimension2du viewport;
     irr::core::matrix4 projection, view;
     static constexpr int HudBottom=32, ChatTop=615;
-    // Keep phase actions beside the local hand, below the deck/count labels.
-    static irr::core::recti PhaseStrip() { return {840,586,1014,612}; }
-    explicit DuelView(irr::core::dimension2du size):viewport(size) {
+    // Independent phase/actions rail; HUD rectangles are shared with layout tests.
+    static irr::core::recti PhaseStrip() { return {936,258,1016,362}; }
+    static irr::core::recti ActionButton(int index) { return {936,382+34*index,1016,410+34*index}; }
+    static irr::core::recti PlayerHud(int player) { return player?irr::core::recti(706,0,1006,28):irr::core::recti(316,586,460,614); }
+    bool replay=false;
+    float pixelsPerUnit=1.f;
+    explicit DuelView(irr::core::dimension2du size,bool replayMode=false):viewport(size),replay(replayMode) {
         float w=(float)std::max(1u,size.Width),h=(float)std::max(1u,size.Height);
-        // Bring the hands closer to the spell rows and use the thin HUD margin.
+        // Reserve a separate right action rail and left details panel.
         // One uniform scale keeps both rendering and picking in card proportions.
-        float scale=std::min(w*700.f/1024.f/10.f,h*580.f/640.f/8.9f);
-        float cx=3.95f-(w*665.f/1024.f-w/2)/scale;
+        float scale=std::min(w*620.f/1024.f/10.f,h*580.f/640.f/8.9f);
+        float cx=3.95f-(w*620.f/1024.f-w/2)/scale;
         float cy=(h*320.f/640.f-h/2)/scale;
+        if(replay) {
+            ReplayView layout(size);
+            scale=std::max(.001f,std::min(layout.board.getWidth()/10.f,layout.board.getHeight()/8.2f));
+            cx=3.95f-(layout.board.getCenter().X-w/2)/scale;
+            cy=-(layout.board.getCenter().Y-h/2)/scale;
+        }
+        pixelsPerUnit=scale;
         projection.buildProjectionMatrixOrthoLH(w/scale,h/scale,1.f,100.f);
         view.buildCameraLookAtMatrixLH({cx,cy,30.f},{cx,cy,0.f},{0,-1,0});
     }
@@ -42,6 +54,8 @@ struct DuelView {
     }
     // Highest sequence is drawn last; test it first in overlapping large hands.
     int HitHand(float x,float y,int player,int count,int hovered=-1) const {
+        if(replay) return ReplayView(viewport).Hit(player?ReplayStrip::OpponentHand:ReplayStrip::SelfHand,count,
+            x*viewport.Width/1024.f,y*viewport.Height/640.f,hovered);
         for(int pass=0;pass<2;++pass) for(int i=count-1;i>=0;--i) {
             if((pass==0)!=(i==hovered)) continue;
             auto p=HandPosition(player,count,i,i==hovered);

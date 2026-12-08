@@ -91,6 +91,7 @@ void RestoreTrainingView(const TrainingView& view, intptr_t duel) {
 		mainGame->CloseGameWindow();
 		mainGame->ClearCardInfo();
 		mainGame->showcard = 0;
+		mainGame->activationFrames = 0;
 		mainGame->is_attacking = 0;
 		mainGame->dInfo.is_shuffling = false;
 		mainGame->dInfo.turn = view.turn;
@@ -721,7 +722,7 @@ bool SingleMode::SinglePlayAnalyze(unsigned char* msg, unsigned int len) {
 			count = BufferIO::Read<uint8_t>(pbuf);
 			const uint32_t place_flag = BufferIO::Read<uint32_t>(pbuf);
 			unsigned char place_response[SIZE_RETURN_VALUE]{};
-			if(is_training && AutoTrainingPlace(player, count, place_flag, place_response)) {
+			if(is_training && player == 1 && AutoTrainingPlace(player, count, place_flag, place_response)) {
 				training_duel->Respond(place_response, count ? count * 3 : 3);
 				break;
 			}

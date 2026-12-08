@@ -1606,7 +1606,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			myswprintf(textBuffer, L"%ls", dataManager.GetDesc(desc));
 		}
 		mainGame->gMutex.lock();
-		mainGame->SetStaticText(mainGame->stQMessage, 310, mainGame->guiFont, textBuffer);
+		mainGame->SetStaticText(mainGame->stQMessage, 500, mainGame->guiFont, textBuffer);
 		mainGame->PopupElement(mainGame->wQuery);
 		mainGame->gMutex.unlock();
 		return false;
@@ -1616,7 +1616,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		int desc = BufferIO::Read<int32_t>(pbuf);
 		mainGame->dField.highlighting_card = 0;
 		mainGame->gMutex.lock();
-		mainGame->SetStaticText(mainGame->stQMessage, 310, mainGame->guiFont, dataManager.GetDesc(desc));
+		mainGame->SetStaticText(mainGame->stQMessage, 500, mainGame->guiFont, dataManager.GetDesc(desc));
 		mainGame->PopupElement(mainGame->wQuery);
 		mainGame->gMutex.unlock();
 		return false;
@@ -1888,7 +1888,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 					myswprintf(textBuffer, L"%ls\n%ls\n%ls", event_string, dataManager.GetSysString(222), dataManager.GetSysString(223));
 				else
 					myswprintf(textBuffer, L"%ls\n%ls", event_string, dataManager.GetSysString(203));
-				mainGame->SetStaticText(mainGame->stQMessage, 310, mainGame->guiFont, textBuffer);
+				mainGame->SetStaticText(mainGame->stQMessage, 500, mainGame->guiFont, textBuffer);
 				mainGame->PopupElement(mainGame->wQuery);
 			}
 		}
@@ -2950,12 +2950,6 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
 			soundManager.PlaySoundEffect(SOUND_SUMMON);
 			myswprintf(event_string, dataManager.GetSysString(1603), dataManager.GetName(code));
-			mainGame->showcardcode = code;
-			mainGame->showcarddif = 0;
-			mainGame->showcardp = 0;
-			mainGame->showcard = 7;
-			mainGame->WaitFrameSignal(30);
-			mainGame->showcard = 0;
 			mainGame->WaitFrameSignal(11);
 		}
 		return true;
@@ -2977,14 +2971,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			else
 				soundManager.PlaySoundEffect(SOUND_SPECIAL_SUMMON);
 			myswprintf(event_string, dataManager.GetSysString(1605), dataManager.GetName(code));
-			if(code) {
-				mainGame->showcardcode = code;
-				mainGame->showcarddif = 1;
-				mainGame->showcard = 5;
-				mainGame->WaitFrameSignal(30);
-				mainGame->showcard = 0;
-				mainGame->WaitFrameSignal(11);
-			}
+			mainGame->WaitFrameSignal(11);
 		}
 		return true;
 	}
@@ -3006,13 +2993,6 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			myswprintf(event_string, dataManager.GetSysString(1607), dataManager.GetName(code));
 			mainGame->dField.MoveCard(pcard, 10);
 			mainGame->WaitFrameSignal(11);
-			mainGame->showcardcode = code;
-			mainGame->showcarddif = 0;
-			mainGame->showcardp = 0;
-			mainGame->showcard = 7;
-			mainGame->WaitFrameSignal(30);
-			mainGame->showcard = 0;
-			mainGame->WaitFrameSignal(11);
 		}
 		return true;
 	}
@@ -3033,28 +3013,32 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		/*int ct = */BufferIO::Read<uint8_t>(pbuf);
 		if(mainGame->dInfo.isReplay && mainGame->dInfo.isReplaySkiping)
 			return true;
-		soundManager.PlaySoundEffect(SOUND_ACTIVATE);
 		ClientCard* pcard = mainGame->dField.GetCard(pcc, pcl, pcs, subs);
 		if(pcard->code != code) {
 			pcard->code = code;
 			mainGame->dField.MoveCard(pcard, 10);
 		}
-		mainGame->showcardcode = code;
-		mainGame->showcarddif = 0;
-		mainGame->showcard = 1;
-		pcard->is_highlighting = true;
-		if(pcard->location & 0x30) {
-			float shift = -0.15f;
-			if(cc == 1) shift = 0.15f;
-			pcard->dPos = irr::core::vector3df(shift, 0, 0);
-			pcard->dRot = irr::core::vector3df(0, 0, 0);
-			pcard->is_moving = true;
-			pcard->aniFrame = 5;
-			mainGame->WaitFrameSignal(30);
-			mainGame->dField.MoveCard(pcard, 5);
-		} else
-			mainGame->WaitFrameSignal(30);
-		pcard->is_highlighting = false;
+		if(mainGame->appearance->Minimal()) {
+			std::lock_guard<std::mutex> lock(mainGame->gMutex);
+			mainGame->ShowActivatedCardInfo(code);
+		} else {
+			soundManager.PlaySoundEffect(SOUND_ACTIVATE);
+			mainGame->showcardcode = code;
+			mainGame->showcarddif = 0;
+			mainGame->showcard = 1;
+			pcard->is_highlighting = true;
+			if(pcard->location & 0x30) {
+				float shift = cc == 1 ? 0.15f : -0.15f;
+				pcard->dPos = irr::core::vector3df(shift, 0, 0);
+				pcard->dRot = irr::core::vector3df(0, 0, 0);
+				pcard->is_moving = true;
+				pcard->aniFrame = 5;
+				mainGame->WaitFrameSignal(30);
+				mainGame->dField.MoveCard(pcard, 5);
+			} else
+				mainGame->WaitFrameSignal(30);
+			pcard->is_highlighting = false;
+		}
 		mainGame->dField.current_chain.chain_card = pcard;
 		mainGame->dField.current_chain.code = code;
 		mainGame->dField.current_chain.desc = desc;
@@ -3088,7 +3072,30 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		mainGame->gMutex.lock();
 		mainGame->dField.chains.push_back(mainGame->dField.current_chain);
 		mainGame->gMutex.unlock();
-		if (ct > 1)
+		if(mainGame->appearance->Minimal()) {
+			// CHAINED follows cost payment and target selection. A hand trap can
+			// have moved to the graveyard since CHAINING; follow the same card.
+			ClientCard* pcard = mainGame->dField.current_chain.chain_card;
+			int movingFrames = 0;
+			{
+				std::lock_guard<std::mutex> lock(mainGame->gMutex);
+				if(mainGame->dField.ContainsCard(pcard))
+					movingFrames = pcard->aniFrame;
+			}
+			if(movingFrames)
+				mainGame->WaitFrameSignal(movingFrames + 1);
+			{
+				std::lock_guard<std::mutex> lock(mainGame->gMutex);
+				if(mainGame->dField.ContainsCard(pcard) && pcard->location) {
+					mainGame->activationPosition = pcard->curPos;
+					mainGame->activationDuration = mainGame->gameConf.quick_animation ? 12 : 30;
+					mainGame->activationFrames = mainGame->activationDuration;
+				}
+			}
+			soundManager.PlaySoundEffect(SOUND_ACTIVATE);
+			// Keep the card at this position while the pulse plays, before resolution.
+			mainGame->WaitFrameSignal(30);
+		} else if(ct > 1)
 			mainGame->WaitFrameSignal(20);
 		mainGame->dField.last_chain = true;
 		return true;
@@ -3097,6 +3104,11 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		int ct = BufferIO::Read<uint8_t>(pbuf);
 		if(mainGame->dInfo.isReplay && mainGame->dInfo.isReplaySkiping)
 			return true;
+		if(mainGame->dInfo.isReplay && mainGame->appearance->Minimal()
+			&& ct > 0 && ct <= mainGame->dField.chains.size()) {
+			std::lock_guard<std::mutex> lock(mainGame->gMutex);
+			mainGame->ShowActivatedCardInfo(mainGame->dField.chains[ct - 1].code);
+		}
 		if(mainGame->dField.chains.size() > 1 || mainGame->gameConf.draw_single_chain) {
 			if (mainGame->dField.last_chain)
 				mainGame->WaitFrameSignal(11);

@@ -1,6 +1,7 @@
 #include "../gframe/duel_view.h"
 #include "../gframe/materials.h"
 #include "../gframe/ui_appearance.h"
+#include "../gframe/replay_card_preview.h"
 #include "../irrlicht/source/Irrlicht/CNullDriver.h"
 #include <fstream>
 #include <iostream>
@@ -35,6 +36,17 @@ public:
 };
 int main() {
     try {
+        ReplayCardPreview follow;
+        follow.Effect(55144522);check(follow.AutomaticCard(0)==55144522,"Idle replay follows activation immediately");
+        follow.PointerMoved(10,20,100);follow.Effect(14558127);
+        check(follow.AutomaticCard(3099)==0,"Manual inspection is protected for three seconds");
+        follow.PointerMoved(10,20,2000);
+        check(follow.AutomaticCard(3100)==14558127,"Stationary pointer does not block replay follow");
+        follow.ManualInput(3200);follow.Effect(22589918);
+        check(follow.AutomaticCard(6199)==0 && follow.AutomaticCard(6200)==22589918,"Keyboard and click hold expires into latest effect");
+        follow.PointerMoved(11,20,6300);check(follow.AutomaticCard(6500)==0,"Actual pointer movement renews manual priority");
+        follow.Reset();check(follow.AutomaticCard(10000)==0,"Replay restart clears stale effect and manual ownership");
+        std::cout<<"PASS replay effect preview, manual priority, stationary pointer, idle resume and reset\n";
         std::filesystem::create_directories("build-tools");
         const auto path=std::filesystem::path("build-tools/ui-palette-fixture.conf");
         UiPalette p;std::string error;
@@ -70,11 +82,16 @@ int main() {
         auto* transparentLabel=env->addStaticText(L"Player",{316,2,500,23});
         auto classicPhase=phase->getRelativePosition();
         auto classicList=list->getRelativePosition();
+        auto* query=env->addWindow({395,170,935,430});query->getCloseButton()->setVisible(false);
+        auto* queryText=env->addStaticText(L"Activate this card's effect?",{20,30,520,204},false,true,query);
+        auto* yes=env->addButton({145,216,245,248},query,401,L"Yes");
+        auto* no=env->addButton({295,216,395,248},query,402,L"No");
         {
             UiAppearance appearance(env,device->getVideoDriver());appearance.BindMenu(menu,buttons);appearance.BindTraining(training);
             appearance.AddTrainingControl(input,{108,210,250,246});appearance.AddTrainingControl(deck,{146,110,538,144});
             appearance.AddTrainingControl(start,{550,430,668,466});appearance.AddPrimaryButton(start);
-            appearance.BindDialog(replay);appearance.AddPrimaryButton(confirm);appearance.CaptureControls();
+            appearance.BindDialog(replay);appearance.AddPrimaryButton(confirm);
+            appearance.BindConfirmationDialog(query,queryText,yes,no);appearance.CaptureControls();
             check(!appearance.Minimal(),"Appearance defaults to Classic");
             auto checkBackgrounds=[&]() {
                 check(!phase->isDrawBackgroundEnabled(),"Phase strip stays transparent");
@@ -86,6 +103,18 @@ int main() {
             for(auto viewport:{core::dimension2du(800,500),{1024,640},{1280,720},{1920,1080},{2560,1080},{640,480}}) {
                 appearance.Apply(true);appearance.Layout(viewport);checkBackgrounds();
                 auto screen=core::recti(0,0,(int)viewport.Width,(int)viewport.Height);
+                for(auto* prompt:{L"Activate this card's effect?",L"Activate the selected monster effect after discarding a card? The selected target and the activation cost will be applied before the chain resolves. Read the complete prompt and then choose Yes or No."}) {
+                    queryText->setText(prompt);
+                    for(bool noFirst:{false,true,false}) {
+                        appearance.SetConfirmationOrder(noFirst);appearance.LayoutDialog(query,viewport);
+                        auto panel=core::recti(0,0,query->getRelativePosition().getWidth(),query->getRelativePosition().getHeight());
+                        check(contains(screen,query->getRelativePosition()) && panel.getWidth()<=460,"Compact confirmation remains within viewport");
+                        check(contains(panel,queryText->getRelativePosition()) && contains(panel,yes->getRelativePosition()) && contains(panel,no->getRelativePosition()),"Confirmation content and footer stay inside panel");
+                        check(queryText->getTextHeight()<=queryText->getRelativePosition().getHeight(),"Complete wrapped prompt fits above buttons");
+                        check(yes->getRelativePosition().UpperLeftCorner.Y>queryText->getRelativePosition().LowerRightCorner.Y && no->getRelativePosition().UpperLeftCorner.Y>queryText->getRelativePosition().LowerRightCorner.Y,"Yes and No never overlap effect text");
+                        check((yes->getRelativePosition().UpperLeftCorner.X>no->getRelativePosition().UpperLeftCorner.X)==noFirst,"Confirmation swap order persists through relayout");
+                    }
+                }
                 check(contains(screen,menu->getRelativePosition()),"Modern menu stays in viewport");
                 check(contains(screen,training->getRelativePosition()),"Modern training form stays in viewport");
                 auto local=core::recti(0,0,menu->getRelativePosition().getWidth(),menu->getRelativePosition().getHeight());
@@ -103,6 +132,7 @@ int main() {
             }
             std::cout<<"PASS responsive layout at six resolutions, menu ordering and form bounds\n";
             appearance.Apply(false);appearance.Layout({1024,640});checkBackgrounds();
+            check(yes->getRelativePosition()==core::recti(145,216,245,248) && no->getRelativePosition()==core::recti(295,216,395,248),"Classic confirmation footer restored below full text area");
             check(replay->getRelativePosition()==core::recti(220,100,800,520),"Classic dialog placement restored");
             check(list->getRelativePosition()==classicList && list->getSelected()==0,"Replay layout and selected file preserved");
             check(notice->getOverrideColor().color==0xff0000ff && notice->getBackgroundColor().color==0xffd0d0d0,"Classic colors restored");
@@ -145,11 +175,24 @@ int main() {
             auto strip=DuelView::PhaseStrip();
             core::rectf phases((float)strip.UpperLeftCorner.X,(float)strip.UpperLeftCorner.Y,(float)strip.LowerRightCorner.X,(float)strip.LowerRightCorner.Y);
             check(strip.LowerRightCorner.Y<DuelView::ChatTop,"Phase controls stay above chat");
+            auto clearOfChrome=[&](core::rectf r) {
+                for(int player=0;player<2;++player) {
+                    auto h=DuelView::PlayerHud(player);
+                    if(r.isRectCollided(core::rectf(h.UpperLeftCorner.X,h.UpperLeftCorner.Y,h.LowerRightCorner.X,h.LowerRightCorner.Y))) {
+                        std::cerr<<"viewport "<<viewport.Width<<"x"<<viewport.Height<<" player "<<player<<" card "<<r.UpperLeftCorner.X<<","<<r.UpperLeftCorner.Y<<".."<<r.LowerRightCorner.X<<","<<r.LowerRightCorner.Y<<"\n";
+                        check(false,"Cards and zones stay clear of both LP panels");
+                    }
+                }
+                for(int i=0;i<6;++i) {
+                    auto b=DuelView::ActionButton(i);
+                    check(!r.isRectCollided(core::rectf(b.UpperLeftCorner.X,b.UpperLeftCorner.Y,b.LowerRightCorner.X,b.LowerRightCorner.Y)),"Actions never cover field zones or hands");
+                }
+            };
             for(int rule=0;rule<2;++rule) for(int player=0;player<2;++player) {
                 auto roundtrip=[&](video::S3DVertex* zone) {
                     auto center=(zone[0].Pos+zone[3].Pos)*.5f;auto screen=view.Project(center);auto back=view.BoardPoint(screen.X,screen.Y);
                     check(center.getDistanceFrom(back)<.0001f,"Field projection and picking round trip");
-                    auto r=bounds(zone[0].Pos,zone[3].Pos);
+                    auto r=bounds(zone[0].Pos,zone[3].Pos);clearOfChrome(r);
                     check(r.UpperLeftCorner.X>306 && r.LowerRightCorner.X<1024
                         && r.UpperLeftCorner.Y>DuelView::HudBottom && r.LowerRightCorner.Y<DuelView::ChatTop,"Entire field zones fit below HUD and above chat");
                     check(!phases.isRectCollided(r),"Phase controls do not cover any MR3/MR4 zone");
@@ -167,7 +210,7 @@ int main() {
                     for(int j=0;j<count;++j) {
                         for(bool hovered:{false,true}) {
                             auto center=DuelView::HandPosition(player,count,j,hovered);
-                            auto r=bounds(center-core::vector3df(.375f,.54f,0),center+core::vector3df(.375f,.54f,0));
+                            auto r=bounds(center-core::vector3df(.375f,.54f,0),center+core::vector3df(.375f,.54f,0));clearOfChrome(r);
                             check(r.UpperLeftCorner.X>306 && r.LowerRightCorner.X<1024
                                 && r.UpperLeftCorner.Y>DuelView::HudBottom && r.LowerRightCorner.Y<DuelView::ChatTop,"Both complete hands and outlines stay clear of HUD/chat");
                             check(!phases.isRectCollided(r),"Phase controls do not cover hand cards");
@@ -182,18 +225,65 @@ int main() {
             for(int player=0;player<2;++player) for(auto* zone:{matManager.vFieldDeck[player],matManager.vFieldExtra[player]}) {
                 auto at=view.Project((zone[0].Pos+zone[3].Pos)*.5f+core::vector3df(0,.62f,0));
                 float halfWidth=24.f*(view.Project({1,0,0}).X-view.Project({0,0,0}).X)/49.54f;
+                clearOfChrome({at.X-halfWidth,at.Y-7,at.X+halfWidth,at.Y+8});
                 check(!phases.isRectCollided({at.X-halfWidth,at.Y-7,at.X+halfWidth,at.Y+8}),"Phase controls do not cover deck count labels");
             }
             if(viewport==core::dimension2du(1024,640)) {
                 auto card=bounds({-.35f,-.5f,0},{.35f,.5f,0});
-                check(card.getWidth()>45 && card.getHeight()>65,"Cards are at least thirty percent larger at default resolution");
-                check(bounds({-1,-4.05f,0},{8.9f,4.05f,0}).getWidth()>640,"Board uses more than 640 pixels of duel width");
+                check(card.getWidth()>43 && card.getHeight()>61,"Cards remain legible beside the separate action rail");
+                check(bounds({-1,-4.05f,0},{8.9f,4.05f,0}).getWidth()>610,"Board uses the full width between details and action rail");
             }
             auto a=view.Project({1,1,0}),b=view.Project({2,1,0}),c=view.Project({1,2,0}),deep=view.Project({1,1,2});
             check(a.getDistanceFrom(deep)<.0001f,"No perspective at different card heights");
             check(std::abs((b.X-a.X)*viewport.Width/1024.f-(c.Y-a.Y)*viewport.Height/640.f)<.001f,"Card proportions preserved at every aspect ratio");
         }
         std::cout<<"PASS orthographic field and hand picking, no perspective, aspect ratios, MR3/MR4 zones at six resolutions\n";
+        for(auto size:{core::dimension2du(1024,640),core::dimension2du(1280,720),core::dimension2du(1920,1080),core::dimension2du(2560,1080),core::dimension2du(540,960),core::dimension2du(720,1280),core::dimension2du(1080,1920),core::dimension2du(360,640)}) {
+            ReplayView layout(size);DuelView camera(size,true);
+            check(layout.portrait==(size.Height>size.Width),"Replay orientation follows window aspect");
+            auto center=camera.Project({3.95f,0,0});
+            check(std::abs(center.X*size.Width/1024.f-layout.board.getCenter().X)<.1f && std::abs(center.Y*size.Height/640.f-layout.board.getCenter().Y)<.1f,"Replay camera centers the field inside its panel");
+            for(int player=0;player<2;++player) for(auto* zone:{matManager.vFieldDeck[player],matManager.vFieldExtra[player]}) {
+                for(int corner=0;corner<4;++corner) {
+                    auto at=camera.Project(zone[corner].Pos);
+                    check(at.X*size.Width/1024.f>=layout.board.UpperLeftCorner.X-.1f && at.X*size.Width/1024.f<=layout.board.LowerRightCorner.X+.1f &&
+                        at.Y*size.Height/640.f>=layout.board.UpperLeftCorner.Y-.1f && at.Y*size.Height/640.f<=layout.board.LowerRightCorner.Y+.1f,"Replay deck and extra zones stay inside the board, clear of hands");
+                }
+            }
+            for(auto pile:layout.piles) {
+                check(!pile.isRectCollided(layout.board) && !pile.isRectCollided(layout.hands[0]) && !pile.isRectCollided(layout.hands[1]),"Expanded piles do not overlap board or hands");
+                check(!pile.isRectCollided(layout.controls),"Controls remain outside expanded piles");
+            }
+            for(int i=0;i<5;++i) {
+                check(contains(layout.controls,layout.Control(i)),"Every replay action stays inside the control panel");
+                if(i) check(!layout.Control(i).isRectCollided(layout.Control(i-1)),"Replay actions do not overlap");
+            }
+            for(auto strip:{ReplayStrip::SelfHand,ReplayStrip::OpponentHand,ReplayStrip::Grave,ReplayStrip::Banished}) {
+                check(layout.Hit(strip,0,0,0)==-1,"Empty replay strips are not selectable");
+                auto area=layout.Area(strip);
+                for(int count:{1,5,15,40,60,100,200}) {
+                    auto first=layout.Card(strip,count,0);
+                    for(int i=0;i<count;++i) {
+                        auto card=layout.Card(strip,count,i);
+                        check(card.UpperLeftCorner.X>=area.UpperLeftCorner.X-.01f && card.LowerRightCorner.X<=area.LowerRightCorner.X+.01f &&
+                            card.UpperLeftCorner.Y>=area.UpperLeftCorner.Y-.01f && card.LowerRightCorner.Y<=area.LowerRightCorner.Y+.01f,"Replay cards stay inside allocated strip even with 200 cards");
+                        check(std::abs(card.getWidth()/card.getHeight()-.7f)<.001f,"Replay cards preserve artwork proportions");
+                        check(std::abs(card.getHeight()-first.getHeight())<.01f,"Overflow tightens overlap without shrinking individual cards");
+                        auto midpoint=card.getCenter();auto world=camera.BoardPoint(midpoint.X*1024.f/size.Width,midpoint.Y*640.f/size.Height);auto projected=camera.Project(world);
+                        check(std::abs(projected.X*size.Width/1024.f-midpoint.X)<.01f && std::abs(projected.Y*size.Height/640.f-midpoint.Y)<.01f,"Expanded cards share the render and picking transform");
+                        // Hit the exposed edge, avoiding later overlapping cards.
+                        auto probe=midpoint;
+                        if(i<count-1) {auto next=layout.Card(strip,count,i+1);if(layout.portrait && (strip==ReplayStrip::Grave || strip==ReplayStrip::Banished)) probe.Y=(card.UpperLeftCorner.Y+std::min(card.LowerRightCorner.Y,next.UpperLeftCorner.Y))*.5f;
+                            else probe.X=(card.UpperLeftCorner.X+std::min(card.LowerRightCorner.X,next.UpperLeftCorner.X))*.5f;}
+                        check(layout.Hit(strip,count,probe.X,probe.Y)==i,"Every overlapping card has a selectable exposed edge");
+                        auto raised=layout.Card(strip,count,i,true);
+                        check(layout.Hit(strip,count,raised.getCenter().X,raised.getCenter().Y,i)==i,"Raised card receives pointer priority");
+                    }
+                }
+            }
+            if(layout.portrait) check(layout.Card(ReplayStrip::SelfHand,5,0).getWidth()>layout.Card(ReplayStrip::Grave,5,0).getWidth(),"Portrait hand remains larger than the side columns");
+        }
+        std::cout<<"PASS landscape/portrait replay layout, 200-card overlap, inspection and shared camera transforms\n";
         device->drop();std::cout<<"ALL UI APPEARANCE TESTS PASSED\n";
         return 0;
     } catch(const std::exception& e) {std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}

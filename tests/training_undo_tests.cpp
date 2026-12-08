@@ -267,6 +267,33 @@ void SummonBranchTest() {
 	Undo(session, first);
 	std::cout << "PASS summon, placement, phase/turn, retry, consecutive undo and branching\n";
 }
+void ManualSpellPlacementTest() {
+    TrainingDuel session(Config({POT,NORMAL,NORMAL,NORMAL,NORMAL}),Seed());
+    session.Start();Idle(session);
+    auto before=session.MarkDecision(MSG_SELECT_IDLECMD,false);
+    auto setAt=[&](uint8_t sequence) {
+        Respond(session,4); // Set the spell; placement must remain a player decision.
+        int type=Wait(session);
+        for(int i=0;type!=PROCESSOR_SELECT_PLACE && i<100;++i) {
+            Answer(session,type);type=Wait(session);
+        }
+        Check(type==PROCESSOR_SELECT_PLACE,"Spell placement prompt was not reached");
+        Check(session.MarkDecision(MSG_SELECT_PLACE,false)==TrainingDuel::NoCheckpoint
+            && session.UndoTarget()==before,"Placement split the set operation's undo checkpoint");
+        uint8_t response[]={0,LOCATION_SZONE,sequence};
+        session.Respond(response,sizeof(response));Idle(session);
+        auto* placed=Field(session).player[0].list_szone[sequence];
+        Check(placed && placed->data.code==POT,"Spell ignored the player's chosen zone");
+    };
+    setAt(3);
+    VerifySavedReplay(session,"manual spell placement in fourth zone");
+    Undo(session,before);
+    Check(!Field(session).player[0].list_szone[3],"Undo did not clear chosen spell zone");
+    setAt(1);
+    Check(!Field(session).player[0].list_szone[3],"New placement retained the abandoned zone");
+    VerifySavedReplay(session,"spell placement branch in second zone");
+    std::cout<<"PASS manual spell placement, grouped undo, alternate zone and saved replay\n";
+}
 void DrawShuffleTest() {
 	auto config = Config({RELOAD, POT, NORMAL, NORMAL, NORMAL});
 	// Include several distinct cards so shuffled deck and hand order are observable.
@@ -524,7 +551,7 @@ int main(int argc,char** argv) {
         }
 		LoadDatabase();
 		set_card_reader(ReadCard); set_script_reader(ReadScript); set_message_handler(Log);
-		ExtraDeckTest(); SummonBranchTest(); DrawShuffleTest(); CostTest(); AttackTest(); InitialShuffleTest();
+		ExtraDeckTest(); SummonBranchTest(); ManualSpellPlacementTest(); DrawShuffleTest(); CostTest(); AttackTest(); InitialShuffleTest();
 		HandTrapTest(TRAINING_BEHAVIOR_LEGAL, 0, true);
 		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, POT, true);
 		HandTrapTest(TRAINING_BEHAVIOR_EFFECT, RELOAD, false);

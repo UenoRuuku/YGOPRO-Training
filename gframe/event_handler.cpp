@@ -313,7 +313,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 				mainGame->btnOptionn->setVisible(true);
 				if(selected_option == 0)
 					mainGame->btnOptionp->setVisible(false);
-				mainGame->SetStaticText(mainGame->stOptions, 310, mainGame->guiFont, dataManager.GetDesc(select_options[selected_option]));
+				mainGame->SetStaticText(mainGame->stOptions, 500, mainGame->guiFont, dataManager.GetDesc(select_options[selected_option]));
 				break;
 			}
 			case BUTTON_OPTION_NEXT: {
@@ -322,7 +322,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 				mainGame->btnOptionp->setVisible(true);
 				if(selected_option == select_options.size() - 1)
 					mainGame->btnOptionn->setVisible(false);
-				mainGame->SetStaticText(mainGame->stOptions, 310, mainGame->guiFont, dataManager.GetDesc(select_options[selected_option]));
+				mainGame->SetStaticText(mainGame->stOptions, 500, mainGame->guiFont, dataManager.GetDesc(select_options[selected_option]));
 				break;
 			}
 			case BUTTON_OPTION_0:
@@ -993,7 +993,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 					mainGame->ClearCardInfo(mcard->controler);
 				}
 			}
-			if(id == TEXT_CARD_LIST_TIP) {
+			if(id == TEXT_CARD_LIST_TIP && !mainGame->appearance->Minimal()) {
 				mainGame->stCardListTip->setVisible(true);
 			}
 			break;
@@ -1031,7 +1031,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 			irr::core::vector2di mousepos(event.MouseInput.X, event.MouseInput.Y);
 			irr::s32 x = pos.X;
 			irr::s32 y = pos.Y;
-			if(x < 300)
+			if(x < 300 && !mainGame->ModernReplay())
 				break;
 			if(mainGame->gameConf.control_mode == 1) {
 				mainGame->always_chain = event.MouseInput.isLeftPressed();
@@ -1041,9 +1041,9 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 			}
 			if(mainGame->wCmdMenu->isVisible() && !mainGame->wCmdMenu->getRelativePosition().isPointInside(mousepos))
 				HideMenu();
-			if(mainGame->btnBP->isVisible() && mainGame->btnBP->getAbsolutePosition().isPointInside(mousepos))
+			if(mainGame->wPhase->isVisible() && mainGame->btnBP->isVisible() && mainGame->btnBP->getAbsolutePosition().isPointInside(mousepos))
 				break;
-			if(mainGame->btnM2->isVisible() && mainGame->btnM2->getAbsolutePosition().isPointInside(mousepos))
+			if(mainGame->wPhase->isVisible() && mainGame->btnM2->isVisible() && mainGame->btnM2->getAbsolutePosition().isPointInside(mousepos))
 				break;
 			if(panel && panel->isVisible())
 				break;
@@ -1455,7 +1455,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 			irr::s32 x = pos.X;
 			irr::s32 y = pos.Y;
 			wchar_t formatBuffer[2048];
-			if(x < 300) {
+			if(x < 300 && !mainGame->ModernReplay()) {
 				irr::gui::IGUIElement* root = mainGame->env->getRootGUIElement();
 				irr::gui::IGUIElement* elem = root->getElementFromPoint(pos);
 				if(elem == mainGame->btnCancelOrFinish) {
@@ -1477,10 +1477,10 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 					mcard = GetCard(hovered_controler, hovered_location, hovered_sequence);
 				else if(hovered_location == LOCATION_GRAVE) {
 					if(grave[hovered_controler].size())
-						mcard = grave[hovered_controler].back();
+						mcard = mainGame->ModernReplay() && hovered_controler==0?GetCard(0,LOCATION_GRAVE,hovered_sequence):grave[hovered_controler].back();
 				} else if(hovered_location == LOCATION_REMOVED) {
 					if(remove[hovered_controler].size()) {
-						mcard = remove[hovered_controler].back();
+						mcard = mainGame->ModernReplay() && hovered_controler==0?GetCard(0,LOCATION_REMOVED,hovered_sequence):remove[hovered_controler].back();
 						if(mcard->position & POS_FACEDOWN)
 							mcard = 0;
 					}
@@ -1494,9 +1494,9 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 					if(deck[hovered_controler].size())
 						mcard = deck[hovered_controler].back();
 				} else {
-					if(mainGame->Resize(327, 8, 630, 51).isPointInside(mousepos))
+					if((mainGame->ModernReplay()?ReplayView(mainGame->window_size).hud[0]:mainGame->Resize(327, 8, 630, 51)).isPointInside(mousepos))
 						mplayer = 0;
-					else if(mainGame->Resize(689, 8, 992, 51).isPointInside(mousepos))
+					else if((mainGame->ModernReplay()?ReplayView(mainGame->window_size).hud[1]:mainGame->Resize(689, 8, 992, 51)).isPointInside(mousepos))
 						mplayer = 1;
 				}
 			}
@@ -1513,7 +1513,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 			}
 			if(mcard != hovered_card) {
 				if(hovered_card) {
-					if(hovered_card->location == LOCATION_HAND && !mainGame->dInfo.is_shuffling && mainGame->dInfo.curMsg != MSG_SHUFFLE_HAND) {
+					if((hovered_card->location == LOCATION_HAND || (mainGame->ModernReplay() && hovered_card->controler==0 && (hovered_card->location==LOCATION_GRAVE || hovered_card->location==LOCATION_REMOVED))) && !mainGame->dInfo.is_shuffling && mainGame->dInfo.curMsg != MSG_SHUFFLE_HAND) {
 						hovered_card->is_hovered = false;
 						MoveCard(hovered_card, 5);
 						if(hovered_controler == 0)
@@ -1524,7 +1524,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 				if(mcard) {
 					if(mcard != menu_card)
 						HideMenu();
-					if(hovered_location == LOCATION_HAND) {
+					if(hovered_location == LOCATION_HAND || (mainGame->ModernReplay() && hovered_controler==0 && (hovered_location==LOCATION_GRAVE || hovered_location==LOCATION_REMOVED))) {
 						mcard->is_hovered = true;
 						MoveCard(mcard, 5);
 						if(hovered_controler == 0)
@@ -1642,10 +1642,31 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 				}
 				hovered_player = mplayer;
 			}
-			mainGame->stTip->setVisible(should_show_tip);
+			mainGame->stTip->setVisible(should_show_tip && !(mcard && mainGame->appearance->Minimal()));
 			break;
 		}
 		case irr::EMIE_MOUSE_WHEEL: {
+            if(mainGame->ModernReplay()) {
+                std::lock_guard<std::mutex> lock(mainGame->gMutex);
+                if(!ContainsCard(hovered_card)) hovered_card=nullptr;
+                ReplayView layout(mainGame->window_size);irr::core::vector2di mouse(event.MouseInput.X,event.MouseInput.Y);
+                for(int strip=0;strip<4;++strip) {
+                    ReplayStrip kind=strip==0?ReplayStrip::Grave:strip==1?ReplayStrip::Banished:strip==2?ReplayStrip::SelfHand:ReplayStrip::OpponentHand;
+                    if(!layout.Area(kind).isPointInside(mouse)) continue;
+                    auto& cards=strip==0?grave[0]:strip==1?remove[0]:hand[strip==3?1:0];
+                    if(cards.empty() || event.MouseInput.Wheel==0) break;
+                    int index=hovered_card && std::find(cards.begin(),cards.end(),hovered_card)!=cards.end()?(int)hovered_card->sequence:0;
+                    index=(index+(event.MouseInput.Wheel>0?-1:1)+(int)cards.size())%(int)cards.size();
+                    if(hovered_card) {hovered_card->is_hovered=false;MoveCard(hovered_card,5);SetShowMark(hovered_card,false);}
+                    hovered_card=cards[index];hovered_card->is_hovered=true;MoveCard(hovered_card,5);
+                    hovered_controler=strip==3?1:0;hovered_sequence=index;
+                    hovered_location=strip==0?LOCATION_GRAVE:strip==1?LOCATION_REMOVED:LOCATION_HAND;
+                    if(hovered_card->code && !(hovered_location==LOCATION_REMOVED && (hovered_card->position&POS_FACEDOWN))) {
+                        mainGame->ShowCardInfo(hovered_card->code);SetShowMark(hovered_card,true);
+                    }
+                    break;
+                }
+            }
 			break;
 		}
 		case irr::EMIE_LMOUSE_PRESSED_DOWN: {
@@ -1770,6 +1791,7 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 	return false;
 }
 bool ClientField::OnCommonEvent(const irr::SEvent& event) {
+	mainGame->NotifyReplayPreviewInput(event);
 	switch(event.EventType) {
 	case irr::EET_GUI_EVENT: {
 		irr::s32 id = event.GUIEvent.Caller->getID();
@@ -2054,7 +2076,20 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event) {
 void ClientField::GetHoverField(int x, int y) {
     const bool minimal=mainGame->appearance && mainGame->appearance->Minimal();
     if(minimal) {
-        DuelView view(mainGame->window_size);
+        DuelView view(mainGame->window_size,mainGame->ModernReplay());
+        if(mainGame->ModernReplay()) {
+            ReplayView layout(mainGame->window_size);
+            for(int pile=0;pile<2;++pile) {
+                auto& cards=pile?remove[0]:grave[0];int raised=-1;
+                for(size_t i=0;i<cards.size();++i) if(cards[i]->is_hovered) raised=(int)i;
+                int sequence=layout.Hit(pile?ReplayStrip::Banished:ReplayStrip::Grave,(int)cards.size(),
+                    x*mainGame->window_size.Width/1024.f,y*mainGame->window_size.Height/640.f,raised);
+                if(sequence>=0) {hovered_controler=0;hovered_location=pile?LOCATION_REMOVED:LOCATION_GRAVE;hovered_sequence=sequence;return;}
+            }
+            if(!layout.board.isPointInside({(int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f)}) &&
+               !layout.hands[0].isPointInside({(int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f)}) &&
+               !layout.hands[1].isPointInside({(int)(x*mainGame->window_size.Width/1024.f),(int)(y*mainGame->window_size.Height/640.f)})) {hovered_location=0;return;}
+        }
         for(int p=0;p<2;++p) {
             int hovered=-1;for(size_t i=0;i<hand[p].size();++i) if(hand[p][i]->is_hovered) hovered=(int)i;
             int sequence=view.HitHand((float)x,(float)y,p,(int)hand[p].size(),hovered);
@@ -2126,7 +2161,7 @@ void ClientField::GetHoverField(int x, int y) {
 		double vlen = sqrt(1.0 + screeny * screeny);
 		double boardx = 4.2 + 7.8 * screenx / vlen / cos(angle);
 		double boardy = 8.0 - 7.8 * tan(angle);
-        if(minimal) {auto p=DuelView(mainGame->window_size).BoardPoint((float)x,(float)y);boardx=p.X;boardy=p.Y;}
+        if(minimal) {auto p=DuelView(mainGame->window_size,mainGame->ModernReplay()).BoardPoint((float)x,(float)y);boardx=p.X;boardy=p.Y;}
 		hovered_location = 0;
 		if(boardx >= matManager.vFieldExtra[0][0].Pos.X && boardx <= matManager.vFieldExtra[0][1].Pos.X) {
 			if(boardy >= matManager.vFieldExtra[0][0].Pos.Y && boardy <= matManager.vFieldExtra[0][2].Pos.Y) {
@@ -2290,6 +2325,7 @@ void ClientField::GetHoverField(int x, int y) {
 			}
 		}
 	}
+    if(mainGame->ModernReplay() && hovered_controler==0 && (hovered_location==LOCATION_GRAVE || hovered_location==LOCATION_REMOVED)) hovered_location=0;
 }
 void ClientField::ShowMenu(int flag, int x, int y) {
 	if(!flag) {
@@ -2418,6 +2454,10 @@ void ClientField::SetShowMark(ClientCard* pcard, bool enable) {
 	}
 }
 void ClientField::ShowCardInfoInList(ClientCard* pcard, irr::gui::IGUIElement* element, irr::gui::IGUIElement* parent) {
+	if(mainGame->appearance->Minimal()) {
+		mainGame->stCardListTip->setVisible(false);
+		return;
+	}
 	std::wstring str(L"");
 	wchar_t formatBuffer[2048];
 	if(pcard->code) {

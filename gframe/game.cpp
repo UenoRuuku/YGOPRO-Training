@@ -591,13 +591,13 @@ bool Game::Initialize() {
 	stACMessage->setBackgroundColor(0xc0c0c0ff);
 	stACMessage->setTextAlignment(irr::gui::EGUIA_CENTER, irr::gui::EGUIA_CENTER);
 	//yes/no (310)
-	wQuery = env->addWindow(irr::core::rect<irr::s32>(490, 200, 840, 340), false, dataManager.GetSysString(560));
+	wQuery = env->addWindow(irr::core::rect<irr::s32>(395, 170, 935, 430), false, dataManager.GetSysString(560));
 	wQuery->getCloseButton()->setVisible(false);
 	wQuery->setVisible(false);
-	stQMessage =  env->addStaticText(L"", irr::core::rect<irr::s32>(20, 20, 350, 100), false, true, wQuery, -1, false);
+	stQMessage =  env->addStaticText(L"", irr::core::rect<irr::s32>(20, 30, 520, 204), false, true, wQuery, -1, false);
 	stQMessage->setTextAlignment(irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_CENTER);
-	btnYes = env->addButton(irr::core::rect<irr::s32>(100, 105, 150, 130), wQuery, BUTTON_YES, dataManager.GetSysString(1213));
-	btnNo = env->addButton(irr::core::rect<irr::s32>(200, 105, 250, 130), wQuery, BUTTON_NO, dataManager.GetSysString(1214));
+	btnYes = env->addButton(irr::core::rect<irr::s32>(145, 216, 245, 248), wQuery, BUTTON_YES, dataManager.GetSysString(1213));
+	btnNo = env->addButton(irr::core::rect<irr::s32>(295, 216, 395, 248), wQuery, BUTTON_NO, dataManager.GetSysString(1214));
 	//surrender yes/no (310)
 	wSurrender = env->addWindow(irr::core::rect<irr::s32>(490, 200, 840, 340), false, dataManager.GetSysString(560));
 	wSurrender->getCloseButton()->setVisible(false);
@@ -607,18 +607,18 @@ bool Game::Initialize() {
 	btnSurrenderYes = env->addButton(irr::core::rect<irr::s32>(100, 105, 150, 130), wSurrender, BUTTON_SURRENDER_YES, dataManager.GetSysString(1213));
 	btnSurrenderNo = env->addButton(irr::core::rect<irr::s32>(200, 105, 250, 130), wSurrender, BUTTON_SURRENDER_NO, dataManager.GetSysString(1214));
 	//options (310)
-	wOptions = env->addWindow(irr::core::rect<irr::s32>(490, 200, 840, 340), false, L"");
+	wOptions = env->addWindow(irr::core::rect<irr::s32>(395, 170, 935, 430), false, L"");
 	wOptions->getCloseButton()->setVisible(false);
 	wOptions->setVisible(false);
-	stOptions = env->addStaticText(L"", irr::core::rect<irr::s32>(20, 20, 350, 100), false, true, wOptions, -1, false);
+	stOptions = env->addStaticText(L"", irr::core::rect<irr::s32>(20, 30, 520, 204), false, true, wOptions, -1, false);
 	stOptions->setTextAlignment(irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_CENTER);
-	btnOptionOK = env->addButton(irr::core::rect<irr::s32>(130, 105, 220, 130), wOptions, BUTTON_OPTION_OK, dataManager.GetSysString(1211));
-	btnOptionp = env->addButton(irr::core::rect<irr::s32>(20, 105, 60, 130), wOptions, BUTTON_OPTION_PREV, L"<<<");
-	btnOptionn = env->addButton(irr::core::rect<irr::s32>(290, 105, 330, 130), wOptions, BUTTON_OPTION_NEXT, L">>>");
+	btnOptionOK = env->addButton(irr::core::rect<irr::s32>(210, 216, 330, 248), wOptions, BUTTON_OPTION_OK, dataManager.GetSysString(1211));
+	btnOptionp = env->addButton(irr::core::rect<irr::s32>(20, 216, 80, 248), wOptions, BUTTON_OPTION_PREV, L"<<<");
+	btnOptionn = env->addButton(irr::core::rect<irr::s32>(460, 216, 520, 248), wOptions, BUTTON_OPTION_NEXT, L">>>");
 	for(int i = 0; i < 5; ++i) {
-		btnOption[i] = env->addButton(irr::core::rect<irr::s32>(10, 30 + 40 * i, 340, 60 + 40 * i), wOptions, BUTTON_OPTION_0 + i, L"");
+		btnOption[i] = env->addButton(irr::core::rect<irr::s32>(10, 30 + 40 * i, 530, 60 + 40 * i), wOptions, BUTTON_OPTION_0 + i, L"");
 	}
-	scrOption = env->addScrollBar(false, irr::core::rect<irr::s32>(350, 30, 365, 220), wOptions, SCROLL_OPTION_SELECT);
+	scrOption = env->addScrollBar(false, irr::core::rect<irr::s32>(540, 30, 555, 220), wOptions, SCROLL_OPTION_SELECT);
 	scrOption->setLargeStep(1);
 	scrOption->setSmallStep(1);
 	scrOption->setMin(0);
@@ -1172,9 +1172,11 @@ bool Game::Initialize() {
     appearance->AddTrainingControl(btnTrainingCancel, {430,430,538,466});
     appearance->AddTrainingControl(btnTrainingStart, {550,430,668,466});
     appearance->AddPrimaryButton(btnTrainingStart);
-    for(auto* dialog : {wLanWindow,wCreateHost,wHostPrepare,wHand,wFTSelect,wMessage,wQuery,wSurrender,
+    for(auto* dialog : {wLanWindow,wCreateHost,wHostPrepare,wHand,wFTSelect,wMessage,wSurrender,
         wANCard,wANAttribute,wANRace,wDeckManage,wDMQuery,wReplay,wSinglePlay,wTrainingRules,wTrainingSearch,wReplaySave})
         appearance->BindDialog(dialog);
+    appearance->BindConfirmationDialog(wQuery,stQMessage,btnYes,btnNo);
+    appearance->SetConfirmationOrder(gameConf.swap_yes_no_button);
     for(auto* button : {btnLoadReplay,btnSaveDeck,btnStartFilter,btnMsgOK,btnYes,btnSurrenderYes,btnRSYes})
         appearance->AddPrimaryButton(button);
     appearance->CaptureControls();
@@ -1222,6 +1224,10 @@ void Game::MainLoop() {
 		appearance->SetShellVisible(!dInfo.isStarted && !is_building);
 		driver->beginScene(true, true, irr::video::SColor(0, 0, 0, 0));
 		gMutex.lock();
+        if(replayLayoutActive!=ModernReplay()) {
+            replayLayoutActive=ModernReplay();OnResize();dField.RefreshAllCards();
+        }
+		UpdateReplayCardPreview();
 		imageManager.UpdateTextures();
 		if(showingcode) imgCard->setImage(imageManager.GetTexture(showingcode,true));
 		if(dInfo.isStarted) {
@@ -1239,6 +1245,7 @@ void Game::MainLoop() {
             if(appearance->Minimal()) appearance->DrawBackground();
             else DrawBackImage(imageManager.tBackGround);
 			DrawBackGround();
+			DrawActivationPulse();
 			DrawCards();
 			DrawMisc();
 			smgr->drawAll();
@@ -1341,7 +1348,7 @@ void Game::MainLoop() {
 void Game::UpdateDuelView() {
     if(!camera) return;
     if(appearance && appearance->Minimal()) {
-        DuelView v(window_size);camera->setProjectionMatrix(v.projection,true);camera->setViewMatrixAffector(v.view);
+        DuelView v(window_size,ModernReplay());camera->setProjectionMatrix(v.projection,true);camera->setViewMatrixAffector(v.view);
     } else {
         irr::core::matrix4 projection,view;
         BuildProjectionMatrix(projection,-.90f,.45f,-.42f,.42f,1.f,100.f);
@@ -1386,6 +1393,10 @@ void Game::InitStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cWidth, i
 	scrCardText->setPos(0);
 }
 std::wstring Game::SetStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cWidth, irr::gui::CGUITTFont* font, const wchar_t* text, irr::u32 pos) {
+	if(pControl == stQMessage && appearance && appearance->Minimal()) {
+		pControl->setText(text); // Let the active modern font wrap to the actual confirmation width.
+		return text;
+	}
 	irr::u32 _width = 0, _height = 0;
 	wchar_t prev = 0;
 	std::wstring result;
@@ -2290,6 +2301,35 @@ void Game::SaveConfig() {
 #endif
 	std::fclose(fp);
 }
+namespace {
+uint64_t ReplayPreviewNow() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+void Game::ShowActivatedCardInfo(int code) {
+    if(dInfo.isReplay) {
+        replayCardPreview.Effect(code);
+        if(replayCardPreview.AutomaticCard(ReplayPreviewNow())) ShowCardInfo(code);
+    } else ShowCardInfo(code);
+}
+void Game::NotifyReplayPreviewInput(const irr::SEvent& event) {
+    if(!dInfo.isReplay || !appearance->Minimal()) return;
+    if(event.EventType!=irr::EET_MOUSE_INPUT_EVENT && event.EventType!=irr::EET_KEY_INPUT_EVENT) return;
+    std::lock_guard<std::mutex> lock(gMutex);
+    auto now=ReplayPreviewNow();
+    if(event.EventType==irr::EET_MOUSE_INPUT_EVENT) {
+        if(event.MouseInput.Event==irr::EMIE_MOUSE_MOVED)
+            replayCardPreview.PointerMoved(event.MouseInput.X,event.MouseInput.Y,now);
+        else replayCardPreview.ManualInput(now);
+    } else if(event.KeyInput.PressedDown) replayCardPreview.ManualInput(now);
+}
+void Game::UpdateReplayCardPreview() {
+    if(dInfo.isReplay && !dInfo.isReplaySkiping && appearance->Minimal()) {
+        auto code=replayCardPreview.AutomaticCard(ReplayPreviewNow());
+        if(code) ShowCardInfo(code);
+    }
+}
 void Game::ShowCardInfo(int code, bool resize) {
 	if(showingcode == code && !resize)
 		return;
@@ -2306,7 +2346,7 @@ void Game::ShowCardInfo(int code, bool resize) {
 		myswprintf(formatBuffer, L"%ls[%08d]", dataManager.GetName(code), code);
 	}
 	stName->setText(formatBuffer);
-	if((int)guiFont->getDimension(formatBuffer).Width > stName->getRelativePosition().getWidth() - gameConf.textfontsize)
+	if(!(appearance && appearance->Minimal()) && (int)guiFont->getDimension(formatBuffer).Width > stName->getRelativePosition().getWidth() - gameConf.textfontsize)
 		stName->setToolTipText(formatBuffer);
 	else
 		stName->setToolTipText(nullptr);
@@ -2390,6 +2430,16 @@ void Game::ShowCardInfo(int code, bool resize) {
 		stText->setRelativePosition(irr::core::rect<irr::s32>(15, 60 + offset, 287 * xScale, 324 * yScale));
 		scrCardText->setRelativePosition(irr::core::rect<irr::s32>(287 * xScale - 20, 60 + offset, 287 * xScale, 324 * yScale));
 	}
+    if(ModernReplay() && !ReplayView(window_size).portrait) {
+        int width=wInfos->getRelativePosition().getWidth()-12;
+        int bottom=wInfos->getRelativePosition().getHeight()-36;
+        stName->setRelativePosition({6,4,width,42});
+        stInfo->setRelativePosition({6,44,width,84});
+        stDataInfo->setRelativePosition({6,84,width,118});
+        stSetName->setRelativePosition({6,118,width,118+offset});
+        stText->setRelativePosition({6,122+offset,width-16,bottom});
+        scrCardText->setRelativePosition({width-16,122+offset,width,bottom});
+    }
 	showingcode = code;
 	showingtext = dataManager.GetText(code);
 	const auto& tsize = stText->getRelativePosition();
@@ -2545,6 +2595,8 @@ void Game::CloseGameWindow() {
 	stTip->setVisible(false);
 }
 void Game::CloseDuelWindow() {
+    replayCardPreview.Reset();
+    activationFrames = 0;
 	CloseGameWindow();
 	wCardImg->setVisible(false);
 	wInfos->setVisible(false);
@@ -2607,8 +2659,8 @@ const wchar_t* Game::LocalName(int local_player) {
 }
 void Game::SwapYesNoButtons(bool no_first) {
 	if(no_first) {
-		btnYes->setRelativePosition(irr::core::rect<irr::s32>(200, 105, 250, 130));
-		btnNo->setRelativePosition(irr::core::rect<irr::s32>(100, 105, 150, 130));
+		btnYes->setRelativePosition(irr::core::rect<irr::s32>(295, 216, 395, 248));
+		btnNo->setRelativePosition(irr::core::rect<irr::s32>(145, 216, 245, 248));
 		btnSurrenderYes->setRelativePosition(irr::core::rect<irr::s32>(200, 105, 250, 130));
 		btnSurrenderNo->setRelativePosition(irr::core::rect<irr::s32>(100, 105, 150, 130));
 		btnRSYes->setRelativePosition(irr::core::rect<irr::s32>(170, 80, 240, 105));
@@ -2616,14 +2668,18 @@ void Game::SwapYesNoButtons(bool no_first) {
 		btnDMOK->setRelativePosition(irr::core::rect<irr::s32>(170, 80, 240, 105));
 		btnDMCancel->setRelativePosition(irr::core::rect<irr::s32>(70, 80, 140, 105));
 	} else {
-		btnYes->setRelativePosition(irr::core::rect<irr::s32>(100, 105, 150, 130));
-		btnNo->setRelativePosition(irr::core::rect<irr::s32>(200, 105, 250, 130));
+		btnYes->setRelativePosition(irr::core::rect<irr::s32>(145, 216, 245, 248));
+		btnNo->setRelativePosition(irr::core::rect<irr::s32>(295, 216, 395, 248));
 		btnSurrenderYes->setRelativePosition(irr::core::rect<irr::s32>(100, 105, 150, 130));
 		btnSurrenderNo->setRelativePosition(irr::core::rect<irr::s32>(200, 105, 250, 130));
 		btnRSYes->setRelativePosition(irr::core::rect<irr::s32>(70, 80, 140, 105));
 		btnRSNo->setRelativePosition(irr::core::rect<irr::s32>(170, 80, 240, 105));
 		btnDMOK->setRelativePosition(irr::core::rect<irr::s32>(70, 80, 140, 105));
 		btnDMCancel->setRelativePosition(irr::core::rect<irr::s32>(170, 80, 240, 105));
+	}
+	if(appearance) {
+		appearance->SetConfirmationOrder(no_first);
+		appearance->LayoutDialog(wQuery,window_size);
 	}
 }
 void Game::OnResize() {
@@ -2642,10 +2698,12 @@ void Game::OnResize() {
 	irr::gui::CGUITTFont* old_adFont = adFont;
 	irr::gui::CGUITTFont* old_lpcFont = lpcFont;
 	irr::gui::CGUITTFont* old_textFont = textFont;
-	numFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, (yScale > 0.5 ? 16 * yScale : 8));
-	adFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, (yScale > 0.75 ? 12 * yScale : 9));
-	lpcFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 48 * yScale);
-	textFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, (yScale > 0.642 ? gameConf.textfontsize * yScale : 9));
+    float replayFontScale=ModernReplay() && ReplayView(window_size).portrait?
+        std::min(window_size.Width/540.f,window_size.Height/960.f):yScale;
+	numFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, (replayFontScale > 0.5 ? 16 * replayFontScale : 8));
+	adFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, (replayFontScale > 0.75 ? 12 * replayFontScale : 9));
+	lpcFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 48 * replayFontScale);
+	textFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, (replayFontScale > 0.642 ? gameConf.textfontsize * replayFontScale : 9));
 	old_numFont->drop();
 	old_adFont->drop();
 	old_lpcFont->drop();
@@ -2737,9 +2795,9 @@ void Game::OnResize() {
 	wFTSelect->setRelativePosition(ResizeWin(550, 240, 780, 340));
 	wMessage->setRelativePosition(ResizeWin(490, 200, 840, 340));
 	wACMessage->setRelativePosition(ResizeWin(490, 240, 840, 300));
-	wQuery->setRelativePosition(ResizeWin(490, 200, 840, 340));
+	wQuery->setRelativePosition(ResizeWin(395, 170, 935, 430));
 	wSurrender->setRelativePosition(ResizeWin(490, 200, 840, 340));
-	wOptions->setRelativePosition(ResizeWin(490, 200, 840, 340));
+	wOptions->setRelativePosition(ResizeWin(395, 170, 935, 430));
 	wANNumber->setRelativePosition(ResizeWin(550, 180, 780, 430));
 	wANCard->setRelativePosition(ResizeWin(510, 120, 820, 420));
 	wANAttribute->setRelativePosition(ResizeWin(500, 200, 830, 285));
@@ -2787,6 +2845,8 @@ void Game::OnResize() {
 	imgCard->setRelativePosition(ResizeCardImgWin(10, 9, 0, 0));
 	wInfos->setRelativePosition(Resize(1, 275, 301, 639));
 	stName->setRelativePosition(irr::core::recti(10, 10, 300 * xScale - 13, 10 + 22));
+    stInfo->setRelativePosition({15,37,(int)(300*xScale-13),60});
+    stDataInfo->setRelativePosition({15,60,(int)(300*xScale-13),83});
 	lstLog->setRelativePosition(Resize(10, 10, 290, 290));
 	if(showingcode)
 		ShowCardInfo(showingcode, true);
@@ -2829,25 +2889,50 @@ void Game::OnResize() {
 	env->getSkin()->setSize(irr::gui::EGDS_SCROLLBAR_SIZE, barWidth);
     if(appearance) {
         appearance->Layout(window_size, gameConf.textfont);
+        if(appearance->Minimal()) { stTip->setVisible(false);stCardListTip->setVisible(false); }
         if(appearance->Minimal()) {
+            wCardImg->setRelativePosition(Resize(1,1,301,275));
+            auto cardImage=ResizeCardImgWin(0,9,0,0);
+            cardImage+=irr::core::vector2di((int)(300*xScale-cardImage.getWidth())/2,0);
+            imgCard->setRelativePosition(cardImage);
             const auto phase=DuelView::PhaseStrip();
             wPhase->setRelativePosition(Resize(phase.UpperLeftCorner.X,phase.UpperLeftCorner.Y,phase.LowerRightCorner.X,phase.LowerRightCorner.Y));
-            btnPhaseStatus->setRelativePosition(Resize(0,0,54,26));
-            btnBP->setRelativePosition(Resize(60,0,114,26));
-            btnM2->setRelativePosition(Resize(60,0,114,26));
-            btnEP->setRelativePosition(Resize(120,0,174,26));
-            btnLeaveGame->setRelativePosition(Resize(207,10,293,42));
-            for(auto* button:{btnChainIgnore,btnSpectatorSwap,btnBigCardOriginalSize}) button->setRelativePosition(Resize(207,94,293,122));
-            for(auto* button:{btnChainAlways,btnBigCardZoomIn}) button->setRelativePosition(Resize(207,128,293,156));
-            for(auto* button:{btnChainWhenAvail,btnBigCardZoomOut}) button->setRelativePosition(Resize(207,162,293,190));
-            for(auto* button:{btnShuffle,btnCancelOrFinish}) button->setRelativePosition(Resize(207,202,293,230));
-            btnTrainingUndo->setRelativePosition(Resize(207,236,293,264));
-            wReplayControl->setRelativePosition(Resize(205,65,295,267));
-            btnReplayStart->setRelativePosition(Resize(5,5,85,32));btnReplayPause->setRelativePosition(Resize(5,5,85,32));
-            btnReplaySwap->setRelativePosition(Resize(5,37,85,64));btnReplayStep->setRelativePosition(Resize(5,69,85,96));
-            btnReplayUndo->setRelativePosition(Resize(5,101,85,128));btnReplayExit->setRelativePosition(Resize(5,133,85,160));
+            btnPhaseStatus->setRelativePosition(Resize(0,0,80,28));
+            btnBP->setRelativePosition(Resize(0,38,80,66));
+            btnM2->setRelativePosition(Resize(0,38,80,66));
+            btnEP->setRelativePosition(Resize(0,76,80,104));
+            auto action=[&](int index) {auto r=DuelView::ActionButton(index);return Resize(r.UpperLeftCorner.X,r.UpperLeftCorner.Y,r.LowerRightCorner.X,r.LowerRightCorner.Y);};
+            btnLeaveGame->setRelativePosition(action(0));
+            for(auto* button:{btnChainIgnore,btnSpectatorSwap,btnBigCardOriginalSize}) button->setRelativePosition(action(1));
+            for(auto* button:{btnChainAlways,btnBigCardZoomIn}) button->setRelativePosition(action(2));
+            for(auto* button:{btnChainWhenAvail,btnBigCardZoomOut}) button->setRelativePosition(action(3));
+            for(auto* button:{btnShuffle,btnCancelOrFinish}) button->setRelativePosition(action(4));
+            btnTrainingUndo->setRelativePosition(action(5));
+            wReplayControl->setRelativePosition(Resize(936,382,1016,584));
+            btnReplayStart->setRelativePosition(Resize(5,5,75,32));btnReplayPause->setRelativePosition(Resize(5,5,75,32));
+            btnReplaySwap->setRelativePosition(Resize(5,37,75,64));btnReplayStep->setRelativePosition(Resize(5,69,75,96));
+            btnReplayUndo->setRelativePosition(Resize(5,101,75,128));btnReplayExit->setRelativePosition(Resize(5,133,75,160));
         }
     }
+    if(ModernReplay()) {
+        ReplayView layout(window_size);
+        wCardImg->setVisible(!layout.portrait);wInfos->setVisible(!layout.portrait);
+        wPhase->setVisible(false);
+        if(!layout.portrait) {
+            wCardImg->setRelativePosition(layout.image);wInfos->setRelativePosition(layout.details);
+            int height=std::min(layout.image.getHeight()-8,(int)((layout.image.getWidth()-8)/.7f)),width=(int)(height*.7f);
+            int left=(layout.image.getWidth()-width)/2;
+            imgCard->setRelativePosition({left,4,left+width,4+height});
+            int iw=layout.details.getWidth(),ih=layout.details.getHeight()-32;
+            lstLog->setRelativePosition({4,4,iw-8,ih-36});btnClearLog->setRelativePosition({4,ih-32,iw-8,ih-4});
+            if(showingcode) ShowCardInfo(showingcode,true);
+        }
+        wReplayControl->setRelativePosition(layout.controls);
+        irr::gui::IGUIButton* buttons[]={btnReplayStart,btnReplaySwap,btnReplayStep,btnReplayUndo,btnReplayExit};
+        for(int i=0;i<5;++i) {auto r=layout.Control(i);r-=layout.controls.UpperLeftCorner;buttons[i]->setRelativePosition(r);}
+        btnReplayPause->setRelativePosition(btnReplayStart->getRelativePosition());
+        dField.RefreshAllCards();
+    } else if(dInfo.isStarted) {wCardImg->setVisible(true);wInfos->setVisible(true);wPhase->setVisible(true);}
     UpdateDuelView();
 }
 void Game::ResizeChatInputWindow() {

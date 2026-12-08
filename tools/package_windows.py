@@ -31,7 +31,7 @@ def sha256(file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="v0.1.1", choices=["v0.1", "v0.1.1"])
+    parser.add_argument("--version", default="v0.1.2", choices=["v0.1", "v0.1.1", "v0.1.2"])
     parser.add_argument("--runtime", type=Path, default=ROOT / "bin/release/x64")
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()

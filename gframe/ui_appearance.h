@@ -37,6 +37,9 @@ public:
     const UiPalette& Palette() const { return palette_; }
     void CaptureControls();
     void BindDialog(irr::gui::IGUIWindow* window);
+    void BindConfirmationDialog(irr::gui::IGUIWindow* window, irr::gui::IGUIStaticText* text,
+        irr::gui::IGUIButton* yes, irr::gui::IGUIButton* no);
+    void SetConfirmationOrder(bool noFirst) { confirmationNoFirst_=noFirst; }
     void LayoutDialog(irr::gui::IGUIElement* window, irr::core::dimension2du viewport);
     irr::video::SColor CardListColor(irr::video::SColor classic) const;
     void DrawPanel(const irr::core::recti& rect, bool elevated=false);
@@ -51,6 +54,11 @@ private:
     std::vector<TabStyle> tabStyles_;
     std::vector<TextStyle> textStyles_;
     std::vector<Dialog> dialogs_;
+    irr::gui::IGUIWindow* confirmation_=nullptr;
+    irr::gui::IGUIStaticText* confirmationText_=nullptr;
+    irr::gui::IGUIButton* confirmationYes_=nullptr;
+    irr::gui::IGUIButton* confirmationNo_=nullptr;
+    bool confirmationNoFirst_=false;
     struct Binding { irr::gui::IGUIElement* control; irr::core::recti classic, modern; };
     void RefreshFonts(float scale, const char* path);
     irr::gui::IGUIEnvironment* env_;

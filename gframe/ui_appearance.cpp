@@ -276,10 +276,39 @@ void UiAppearance::BindDialog(gui::IGUIWindow* window) {
     };
     visit(visit,window);dialogs_.push_back(std::move(d));
 }
+void UiAppearance::BindConfirmationDialog(gui::IGUIWindow* window,gui::IGUIStaticText* text,
+    gui::IGUIButton* yes,gui::IGUIButton* no) {
+    BindDialog(window);confirmation_=window;confirmationText_=text;confirmationYes_=yes;confirmationNo_=no;
+}
 void UiAppearance::LayoutDialog(gui::IGUIElement* window,core::dimension2du viewport) {
     for(auto& d:dialogs_) if(d.window==window) {
         if(!minimal_) {
             for(auto& b:d.controls) b.first->setRelativePosition(b.second);
+            if(window==confirmation_) {
+                auto yes=confirmationYes_->getRelativePosition(),no=confirmationNo_->getRelativePosition();
+                if((yes.UpperLeftCorner.X>no.UpperLeftCorner.X)!=confirmationNoFirst_) {
+                    confirmationYes_->setRelativePosition(no);confirmationNo_->setRelativePosition(yes);
+                }
+                confirmationText_->setTextAlignment(gui::EGUIA_UPPERLEFT,gui::EGUIA_CENTER);
+                confirmationText_->setOverrideFont(nullptr);
+            }
+            return;
+        }
+        if(window==confirmation_) {
+            // Compact confirmation with a dedicated footer, independent of legacy button coordinates.
+            UiPlacement p;p.scale=std::max(.1f,std::min({viewport.Width/484.f,viewport.Height/196.f,1.f}));
+            confirmationText_->setOverrideFont(body_);
+            confirmationText_->setTextAlignment(gui::EGUIA_UPPERLEFT,gui::EGUIA_UPPERLEFT);
+            confirmationText_->setRelativePosition(p.Scale({20,30,440,110}));
+            int h=std::max(172,(int)std::ceil(confirmationText_->getTextHeight()/p.scale)+96);
+            h=std::min(h,(int)(viewport.Height/p.scale)-24);
+            auto r=p.Scale({0,0,460,h});
+            r+=core::vector2di(((int)viewport.Width-r.getWidth())/2,((int)viewport.Height-r.getHeight())/2);
+            window->setRelativePosition(r);
+            confirmationText_->setRelativePosition(p.Scale({20,30,440,h-64}));
+            auto left=p.Scale({120,h-48,212,h-16}),right=p.Scale({248,h-48,340,h-16});
+            confirmationYes_->setRelativePosition(confirmationNoFirst_?right:left);
+            confirmationNo_->setRelativePosition(confirmationNoFirst_?left:right);
             return;
         }
         int w=d.classic.getWidth()+32,h=d.classic.getHeight()+24;

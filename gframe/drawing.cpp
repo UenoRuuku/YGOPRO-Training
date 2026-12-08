@@ -398,7 +398,8 @@ void Game::DrawBackGround() {
 	}
 	//current sel
 	if (dField.hovered_location != 0 && dField.hovered_location != 2 && dField.hovered_location != POSITION_HINT
-		&& !(dInfo.duel_rule < 4 && dField.hovered_location == LOCATION_MZONE && dField.hovered_sequence > 4)
+		&& !(ModernReplay() && dField.hovered_controler==0 && (dField.hovered_location==LOCATION_GRAVE || dField.hovered_location==LOCATION_REMOVED))
+        && !(dInfo.duel_rule < 4 && dField.hovered_location == LOCATION_MZONE && dField.hovered_sequence > 4)
 		&& !(dInfo.duel_rule >= 4 && dField.hovered_location == LOCATION_SZONE && dField.hovered_sequence > 5)) {
 		irr::video::S3DVertex* vertex = 0;
 		if (dField.hovered_location == LOCATION_DECK)
@@ -433,12 +434,22 @@ void Game::DrawBackGround() {
 	}
 }
 void Game::DrawMinimalBoard() {
-    const auto& p=appearance->Palette();DuelView view(window_size);
+    const auto& p=appearance->Palette();DuelView view(window_size,ModernReplay());
     auto rect=[&](irr::core::vector3df a,irr::core::vector3df b) {
         auto x=view.Project(a),y=view.Project(b);
         return Resize((int)std::min(x.X,y.X),(int)std::min(x.Y,y.Y),(int)std::max(x.X,y.X),(int)std::max(x.Y,y.Y));
     };
     appearance->DrawPanel(rect({-1,-4.05f,0},{8.9f,4.05f,0}),true);
+    if(ModernReplay()) {
+        ReplayView layout(window_size);
+        for(int i=0;i<2;++i) {
+            auto area=layout.piles[i];appearance->DrawPanel(area,true);
+            area.LowerRightCorner.Y=area.UpperLeftCorner.Y+layout.HeaderHeight();
+            wchar_t title[128];myswprintf(title,L"%ls (%d)",dataManager.FormatLocation(i?LOCATION_REMOVED:LOCATION_GRAVE,0),
+                (int)(i?dField.remove[0].size():dField.grave[0].size()));
+            textFont->drawUstring(title,area,p.muted,true,true,&area);
+        }
+    }
     int rule=dInfo.duel_rule>=4?1:0;
     auto zone=[&](irr::video::S3DVertex* vertices,const wchar_t* label) {
         auto r=rect(vertices[0].Pos,vertices[3].Pos);r.UpperLeftCorner+=irr::core::vector2di(2,2);r.LowerRightCorner-=irr::core::vector2di(2,2);
@@ -448,30 +459,73 @@ void Game::DrawMinimalBoard() {
     for(int player=0;player<2;++player) {
         for(int i=0;i<5;++i) {zone(matManager.vFieldMzone[player][i],L"M");zone(matManager.vFieldSzone[player][i][rule],L"S");}
         zone(matManager.vFieldDeck[player],L"DECK");zone(matManager.vFieldExtra[player],L"EX");
-        zone(matManager.vFieldGrave[player][rule],L"GY");zone(matManager.vFieldRemove[player][rule],L"BAN");
+        if(!ModernReplay() || player) {zone(matManager.vFieldGrave[player][rule],L"GY");zone(matManager.vFieldRemove[player][rule],L"BAN");}
         zone(matManager.vFieldSzone[player][5][rule],L"F");
         if(rule==0) for(int i=6;i<8;++i) zone(matManager.vFieldSzone[player][i][rule],L"P");
     }
     if(rule) {zone(matManager.vFieldMzone[0][5],L"EX M");zone(matManager.vFieldMzone[0][6],L"EX M");}
 }
-void Game::DrawMinimalDuelHud() {
-    const auto& p=appearance->Palette();DuelView view(window_size);
-    bool localTurn=(dInfo.turn%2 && dInfo.isFirst)||(!(dInfo.turn%2)&&!dInfo.isFirst);
-    for(int player=0;player<2;++player) {
-        int x=player?706:316;
-        driver->draw2DRectangle(localTurn==(player==0)?p.accent:p.border,Resize(x,4,x+3,20));
-        const wchar_t* name=player?(dInfo.isTag&&dInfo.tag_player[1]?dInfo.clientname_tag:dInfo.clientname):(dInfo.isTag&&dInfo.tag_player[0]?dInfo.hostname_tag:dInfo.hostname);
-        if(!gameConf.hide_player_name) textFont->drawUstring(name,Resize(x+10,1,x+208,23),p.muted,false,false);
-        numFont->drawUstring(dInfo.strLP[player],Resize(x+208,1,x+300,23),p.text,true,false);
-        int width=(int)(300.f*std::max(0,std::min(dInfo.lp[player],std::max(1,dInfo.start_lp)))/std::max(1,dInfo.start_lp));
-        driver->draw2DRectangle(p.surface,Resize(x,24,x+300,27));
-        driver->draw2DRectangle(p.accent,Resize(x,24,x+width,27));
-        if(!dInfo.isReplay && dInfo.player_type<7 && dInfo.time_limit) {
-            int remaining=std::max(0,std::min((int)dInfo.time_left[player],(int)dInfo.time_limit));
-            driver->draw2DRectangle(p.border,Resize(x,DuelView::HudBottom-3,x+300*remaining/dInfo.time_limit,DuelView::HudBottom-1));
+void Game::DrawActivationPulse() {
+    if(!activationFrames || !appearance->Minimal()) return;
+    // Two thin rings in a single batch, below the actual card, with no textures.
+    const float progress=(activationDuration-activationFrames--)/float(activationDuration-1);
+    constexpr int segments=48;
+    irr::video::S3DVertex vertices[segments*4];
+    irr::u16 indices[segments*12];
+    auto color=appearance->Palette().accent;
+    color.setAlpha((irr::u32)(190*(1-progress)));
+    for(int ring=0;ring<2;++ring) {
+        float radius=.43f+progress*.65f+ring*.14f;
+        for(int i=0;i<segments;++i) {
+            int base=ring*segments*2+i*2;
+            float angle=2*3.14159265f*i/segments;
+            for(int edge=0;edge<2;++edge) {
+                float r=radius+edge*.035f;
+                vertices[base+edge]=irr::video::S3DVertex(
+                    {activationPosition.X+std::cos(angle)*r,activationPosition.Y+std::sin(angle)*r,0.015f},
+                    {0,0,1},color,{0,0});
+            }
+            int next=ring*segments*2+((i+1)%segments)*2,idx=(ring*segments+i)*6;
+            indices[idx]=base;indices[idx+1]=next;indices[idx+2]=base+1;
+            indices[idx+3]=base+1;indices[idx+4]=next;indices[idx+5]=next+1;
         }
     }
-    textFont->drawUstring(dataManager.GetNumString(dInfo.turn),Resize(624,1,698,24),p.text,true,true);
+    irr::video::SMaterial material;
+    material.Lighting=false;material.ZWriteEnable=irr::video::EZW_OFF;
+    material.ZBuffer=irr::video::ECFN_DISABLED;
+    material.BackfaceCulling=false;
+    material.MaterialType=irr::video::EMT_TRANSPARENT_VERTEX_ALPHA;
+    driver->setTransform(irr::video::ETS_WORLD,irr::core::matrix4());
+    driver->setMaterial(material);
+    driver->drawVertexPrimitiveList(vertices,segments*4,indices,segments*4);
+}
+void Game::DrawMinimalDuelHud() {
+    const auto& p=appearance->Palette();DuelView view(window_size,ModernReplay());
+    bool localTurn=(dInfo.turn%2 && dInfo.isFirst)||(!(dInfo.turn%2)&&!dInfo.isFirst);
+    for(int player=0;player<2;++player) {
+        const auto hud=ModernReplay()?ReplayView(window_size).Reference(ReplayView(window_size).hud[player]):DuelView::PlayerHud(player);
+        int x=hud.UpperLeftCorner.X,y=hud.UpperLeftCorner.Y;
+        int hudWidth=hud.getWidth();
+        int lpWidth=ModernReplay()?std::max(72,(int)(numFont->getDimension(dInfo.strLP[player]).Width*1024.f/window_size.Width)+12):92;
+        int nameWidth=std::max(20,hudWidth-lpWidth);
+        driver->draw2DRectangle(localTurn==(player==0)?p.accent:p.border,Resize(x,y+4,x+3,y+20));
+        const wchar_t* name=player?(dInfo.isTag&&dInfo.tag_player[1]?dInfo.clientname_tag:dInfo.clientname):(dInfo.isTag&&dInfo.tag_player[0]?dInfo.hostname_tag:dInfo.hostname);
+        auto nameRect=Resize(x+10,y+1,x+nameWidth,y+21);
+        if(!gameConf.hide_player_name) textFont->drawUstring(name,nameRect,p.muted,false,false,&nameRect);
+        numFont->drawUstring(dInfo.strLP[player],Resize(x+nameWidth,y+1,x+hudWidth,y+21),p.text,true,false);
+        int width=(int)(hudWidth*1.f*std::max(0,std::min(dInfo.lp[player],std::max(1,dInfo.start_lp)))/std::max(1,dInfo.start_lp));
+        driver->draw2DRectangle(p.surface,Resize(x,y+22,x+hudWidth,y+25));
+        driver->draw2DRectangle(p.accent,Resize(x,y+22,x+width,y+25));
+        if(!dInfo.isReplay && dInfo.player_type<7 && dInfo.time_limit) {
+            int remaining=std::max(0,std::min((int)dInfo.time_left[player],(int)dInfo.time_limit));
+            driver->draw2DRectangle(p.border,Resize(x,y+26,x+hudWidth*remaining/dInfo.time_limit,y+28));
+        }
+    }
+    if(ModernReplay()) {
+        auto area=ReplayView(window_size).board;area.LowerRightCorner.Y=area.UpperLeftCorner.Y+24;
+        wchar_t turn[128];myswprintf(turn,L"%ls %d  ·  %ls",dataManager.GetSysString(211),dInfo.turn,btnPhaseStatus->getText());
+        textFont->drawUstring(turn,area,p.muted,true,true,&area);
+    } else textFont->drawUstring(dataManager.GetNumString(dInfo.turn),Resize(616,1,696,24),p.text,true,true);
     auto label=[&](const wchar_t* value,irr::core::vector3df world,int width=64) {
         width=std::max(16,(int)(width*(view.Project({1,0,0}).X-view.Project({0,0,0}).X)/49.54f));
         auto at=view.Project(world);auto r=Resize((int)at.X-width/2,(int)at.Y-7,(int)at.X+width/2,(int)at.Y+8);
@@ -494,8 +548,10 @@ void Game::DrawMinimalDuelHud() {
         };
         count(dField.deck[player].size(),matManager.vFieldDeck[player]);
         count(dField.extra[player].size(),matManager.vFieldExtra[player],dField.extra_p_count[player]);
-        count(dField.grave[player].size(),matManager.vFieldGrave[player][rule]);
-        count(dField.remove[player].size(),matManager.vFieldRemove[player][rule]);
+        if(!ModernReplay() || player) {
+            count(dField.grave[player].size(),matManager.vFieldGrave[player][rule]);
+            count(dField.remove[player].size(),matManager.vFieldRemove[player][rule]);
+        }
         for(int i=0;i<8;++i) {
             auto* card=dField.szone[player][i];
             bool pendulumSlot=rule?(i==0||i==4):(i==6||i==7);
@@ -593,41 +649,48 @@ void Game::CheckMutual(ClientCard* pcard, int mark) {
 	}
 }
 void Game::DrawCards() {
+    ClientCard* raised=ModernReplay()?dField.hovered_card:nullptr;
+    if(raised && !dField.ContainsCard(raised)) raised=nullptr;
+    if(raised && !(raised->location==LOCATION_HAND || (raised->controler==0 && (raised->location==LOCATION_GRAVE || raised->location==LOCATION_REMOVED)))) raised=nullptr;
+    auto draw=[&](ClientCard* card) {if(card!=raised) DrawCard(card);};
 	for(int p = 0; p < 2; ++p) {
 		for(auto it = dField.mzone[p].begin(); it != dField.mzone[p].end(); ++it)
 			if(*it)
-				DrawCard(*it);
+				draw(*it);
 		for(auto it = dField.szone[p].begin(); it != dField.szone[p].end(); ++it)
 			if(*it)
-				DrawCard(*it);
+				draw(*it);
 		for(auto it = dField.deck[p].begin(); it != dField.deck[p].end(); ++it)
-			DrawCard(*it);
+			draw(*it);
 		for(auto it = dField.hand[p].begin(); it != dField.hand[p].end(); ++it)
-			DrawCard(*it);
+			draw(*it);
 		for(auto it = dField.grave[p].begin(); it != dField.grave[p].end(); ++it)
-			DrawCard(*it);
+			draw(*it);
 		for(auto it = dField.remove[p].begin(); it != dField.remove[p].end(); ++it)
-			DrawCard(*it);
+			draw(*it);
 		for(auto it = dField.extra[p].begin(); it != dField.extra[p].end(); ++it)
-			DrawCard(*it);
+			draw(*it);
 	}
 	for (auto cit = dField.overlay_cards.begin(); cit != dField.overlay_cards.end(); ++cit) {
 		auto pcard = (*cit);
 		auto olcard = pcard->overlayTarget;
 		if (pcard->aniFrame) {
-			DrawCard(pcard);
+			draw(pcard);
 		}
 		else if (olcard && olcard->location == LOCATION_MZONE) {
 			if (pcard->sequence < MAX_LAYER_COUNT) {
-				DrawCard(pcard);
+				draw(pcard);
 			}
 		}
 		else {
-			DrawCard(pcard);
+			draw(pcard);
 		}
 	}
+    if(raised) DrawCard(raised);
 }
 void Game::DrawCard(ClientCard* pcard) {
+    bool expanded=ModernReplay() && (pcard->location==LOCATION_HAND || (pcard->controler==0 && (pcard->location==LOCATION_GRAVE || pcard->location==LOCATION_REMOVED)));
+    if(expanded && !pcard->is_moving) dField.GetCardLocation(pcard,&pcard->curPos,&pcard->curRot,true);
 	if(pcard->aniFrame) {
 		if(pcard->is_moving) {
 			pcard->curPos += pcard->dPos;
@@ -646,7 +709,15 @@ void Game::DrawCard(ClientCard* pcard) {
 	}
 	matManager.mCard.AmbientColor = 0xffffffff;
 	matManager.mCard.DiffuseColor = (pcard->curAlpha << 24) | 0xffffff;
-	driver->setTransform(irr::video::ETS_WORLD, pcard->mTransform);
+	auto transform=pcard->mTransform;
+    if(expanded) {
+        ReplayStrip strip=pcard->location==LOCATION_HAND?(pcard->controler?ReplayStrip::OpponentHand:ReplayStrip::SelfHand):
+            (pcard->location==LOCATION_GRAVE?ReplayStrip::Grave:ReplayStrip::Banished);
+        int count=pcard->location==LOCATION_HAND?(int)dField.hand[pcard->controler].size():(pcard->location==LOCATION_GRAVE?(int)dField.grave[0].size():(int)dField.remove[0].size());
+        float scale=ReplayView(window_size).Card(strip,count,pcard->sequence,pcard->is_hovered).getHeight()/DuelView(window_size,true).pixelsPerUnit;
+        irr::core::matrix4 sizing;sizing.setScale(irr::core::vector3df(scale,scale,1));transform*=sizing;
+    }
+    driver->setTransform(irr::video::ETS_WORLD, transform);
 	auto m22 = pcard->mTransform(2, 2);
 	if(m22 > -0.99 || pcard->is_moving) {
 		auto code = pcard->code;
@@ -788,12 +859,15 @@ void Game::DrawMisc() {
 			matManager.mTRTexture.setTexture(0, imageManager.tChain);
 			matManager.mTRTexture.AmbientColor = 0xffffff00;
 			ic.setRotationRadians(act_rot);
-			ic.setTranslation(dField.chains[i].chain_pos);
+			auto chainPosition=dField.chains[i].chain_pos;
+            auto* chainCard=dField.chains[i].chain_card;
+            if(ModernReplay() && dField.ContainsCard(chainCard)) chainPosition=chainCard->curPos;
+            ic.setTranslation(chainPosition);
 			driver->setMaterial(matManager.mTRTexture);
 			driver->setTransform(irr::video::ETS_WORLD, ic);
 			driver->drawVertexPrimitiveList(matManager.vSymbol, 4, matManager.iRectangle, 2);
 			it.setScale(0.6f);
-			it.setTranslation(dField.chains[i].chain_pos);
+			it.setTranslation(chainPosition);
 			matManager.mTRTexture.setTexture(0, imageManager.tNumber);
 			matManager.vChainNum[0].TCoords = irr::core::vector2df(0.19375f * (i % 5), 0.2421875f * (i / 5));
 			matManager.vChainNum[1].TCoords = irr::core::vector2df(0.19375f * (i % 5 + 1), 0.2421875f * (i / 5));

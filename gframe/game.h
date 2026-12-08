@@ -15,6 +15,7 @@
 #include <irrlicht.h>
 #include <memory>
 #include "ui_appearance.h"
+#include "replay_card_preview.h"
 
 #ifdef _WIN32
 struct HWND__;
@@ -218,6 +219,7 @@ public:
 	void DrawLinkedZones(ClientCard* pcard);
 	void CheckMutual(ClientCard* pcard, int mark);
 	void DrawCards();
+	void DrawActivationPulse();
 	void DrawCard(ClientCard* pcard);
 	void DrawMisc();
     void DrawMinimalBoard();
@@ -237,6 +239,9 @@ public:
 	void LoadConfig(const char* file);
 	void SaveConfig();
 	void ShowCardInfo(int code, bool resize = false);
+	void ShowActivatedCardInfo(int code); // Caller holds gMutex.
+	void NotifyReplayPreviewInput(const irr::SEvent& event);
+	void UpdateReplayCardPreview(); // Caller holds gMutex.
 	void ClearCardInfo(int player = 0);
 	void AddLog(const wchar_t* msg, int param = 0);
 	void AddChatMsg(const wchar_t* msg, int player, bool play_sound = false);
@@ -339,8 +344,15 @@ public:
 	int waitFrame{};
 	int signalFrame{};
 	int actionParam{};
+	bool ModernReplay() const { return appearance && appearance->Minimal() && dInfo.isReplay && dInfo.isStarted; }
+	bool replayLayoutActive=false;
+	ReplayCardPreview replayCardPreview;
 	int showingcode{};
 	const wchar_t* showingtext{};
+	// Store a world position, never a card pointer that undo could invalidate.
+	irr::core::vector3df activationPosition;
+	int activationFrames{};
+	int activationDuration{30};
 	int showcard{};
 	int showcardcode{};
 	int showcarddif{};
