@@ -1057,6 +1057,16 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		mainGame->gMutex.unlock();
 		is_swapping = false;
 	}
+	// Shuffle messages still update identities and order in replays, without motion or waits.
+	auto snapReplayCard = [](ClientCard* card) {
+		if(!card) return;
+		card->aniFrame = 0;
+		card->is_moving = card->is_fading = card->is_hovered = false;
+		card->dPos = card->dRot = irr::core::vector3df(0, 0, 0);
+		card->curAlpha = 255;
+		card->dAlpha = 0;
+		mainGame->dField.GetCardLocation(card, &card->curPos, &card->curRot, true);
+	};
 	switch(mainGame->dInfo.curMsg) {
 	case MSG_RETRY: {
 		if(last_successful_msg_length) {
@@ -2334,7 +2344,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		if(mainGame->dField.deck[player].size() < 2)
 			return true;
 		bool rev = mainGame->dField.deck_reversed;
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+		if(!mainGame->dInfo.isReplay) {
 			mainGame->dField.deck_reversed = false;
 			if(rev) {
 				for (size_t i = 0; i < mainGame->dField.deck[player].size(); ++i)
@@ -2346,7 +2356,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			mainGame->dField.deck[player][i]->code = 0;
 			mainGame->dField.deck[player][i]->is_reversed = false;
 		}
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+		if(!mainGame->dInfo.isReplay) {
 			soundManager.PlaySoundEffect(SOUND_SHUFFLE);
 			for (int i = 0; i < 5; ++i) {
 				for (auto cit = mainGame->dField.deck[player].begin(); cit != mainGame->dField.deck[player].end(); ++cit) {
@@ -2366,12 +2376,14 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 					mainGame->dField.MoveCard(mainGame->dField.deck[player][i], 10);
 			}
 		}
+		if(mainGame->dInfo.isReplay)
+			for(auto* card : mainGame->dField.deck[player]) snapReplayCard(card);
 		return true;
 	}
 	case MSG_SHUFFLE_HAND: {
 		int player = mainGame->LocalPlayer(BufferIO::Read<uint8_t>(pbuf));
 		int count = BufferIO::Read<uint8_t>(pbuf);
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+		if(!mainGame->dInfo.isReplay) {
 			if(count > 1)
 				soundManager.PlaySoundEffect(SOUND_SHUFFLE);
 			mainGame->WaitFrameSignal(5);
@@ -2402,13 +2414,15 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			(*cit)->SetCode(BufferIO::Read<int32_t>(pbuf));
 			(*cit)->desc_hints.clear();
 		}
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+		if(!mainGame->dInfo.isReplay) {
 			for (auto cit = mainGame->dField.hand[player].begin(); cit != mainGame->dField.hand[player].end(); ++cit) {
 				(*cit)->is_hovered = false;
 				mainGame->dField.MoveCard(*cit, 5);
 			}
 			mainGame->WaitFrameSignal(5);
 		}
+		if(mainGame->dInfo.isReplay)
+			for(auto* card : mainGame->dField.hand[player]) snapReplayCard(card);
 		return true;
 	}
 	case MSG_SHUFFLE_EXTRA: {
@@ -2416,7 +2430,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		int count = BufferIO::Read<uint8_t>(pbuf);
 		if((mainGame->dField.extra[player].size() - mainGame->dField.extra_p_count[player]) < 2)
 			return true;
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+		if(!mainGame->dInfo.isReplay) {
 			if(count > 1)
 				soundManager.PlaySoundEffect(SOUND_SHUFFLE);
 			for (int i = 0; i < 5; ++i) {
@@ -2438,6 +2452,8 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		for (auto cit = mainGame->dField.extra[player].begin(); cit != mainGame->dField.extra[player].end(); ++cit)
 			if(!((*cit)->position & POS_FACEUP))
 				(*cit)->SetCode(BufferIO::Read<int32_t>(pbuf));
+		if(mainGame->dInfo.isReplay)
+			for(auto* card : mainGame->dField.extra[player]) snapReplayCard(card);
 		return true;
 	}
 	case MSG_REFRESH_DECK: {
@@ -2520,6 +2536,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		else
 			lst = mainGame->dField.szone;
 		ClientCard* mc[5]{ nullptr };
+		std::vector<ClientCard*> shuffledCards;
 		ClientCard* swp;
 		int c, s, ps;
 		unsigned int l;
@@ -2529,15 +2546,16 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			s = BufferIO::Read<uint8_t>(pbuf);
 			BufferIO::Read<uint8_t>(pbuf);
 			mc[i] = lst[c][s];
+			shuffledCards.push_back(mc[i]);
 			mc[i]->SetCode(0);
-			if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+			if(!mainGame->dInfo.isReplay) {
 				mc[i]->dPos = irr::core::vector3df((3.95f - mc[i]->curPos.X) / 10, 0, 0.05f);
 				mc[i]->dRot = irr::core::vector3df(0, 0, 0);
 				mc[i]->is_moving = true;
 				mc[i]->aniFrame = 10;
 			}
 		}
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping)
+		if(!mainGame->dInfo.isReplay)
 			mainGame->WaitFrameSignal(20);
 		for (int i = 0; i < count; ++i) {
 			c = mainGame->LocalPlayer(BufferIO::Read<uint8_t>(pbuf));
@@ -2547,13 +2565,14 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			ps = mc[i]->sequence;
 			if (l > 0) {
 				swp = lst[c][s];
+				shuffledCards.push_back(swp);
 				lst[c][ps] = swp;
 				lst[c][s] = mc[i];
 				mc[i]->sequence = s;
 				swp->sequence = ps;
 			}
 		}
-		if(!mainGame->dInfo.isReplay || !mainGame->dInfo.isReplaySkiping) {
+		if(!mainGame->dInfo.isReplay) {
 			soundManager.PlaySoundEffect(SOUND_SHUFFLE);
 			for (int i = 0; i < count; ++i) {
 				mainGame->dField.MoveCard(mc[i], 10);
@@ -2561,6 +2580,13 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 					mainGame->dField.MoveCard(*cit, 10);
 			}
 			mainGame->WaitFrameSignal(11);
+		}
+		if(mainGame->dInfo.isReplay) {
+			for(auto* card : shuffledCards) {
+				if(!card) continue;
+				snapReplayCard(card);
+				for(auto* overlay : card->overlayed) snapReplayCard(overlay);
+			}
 		}
 		return true;
 	}
@@ -3010,7 +3036,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		unsigned int cl = BufferIO::Read<uint8_t>(pbuf);
 		int cs = BufferIO::Read<uint8_t>(pbuf);
 		int desc = BufferIO::Read<int32_t>(pbuf);
-		/*int ct = */BufferIO::Read<uint8_t>(pbuf);
+		int ct = BufferIO::Read<uint8_t>(pbuf);
 		if(mainGame->dInfo.isReplay && mainGame->dInfo.isReplaySkiping)
 			return true;
 		ClientCard* pcard = mainGame->dField.GetCard(pcc, pcl, pcs, subs);
@@ -3020,7 +3046,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		}
 		if(mainGame->appearance->Minimal()) {
 			std::lock_guard<std::mutex> lock(mainGame->gMutex);
-			mainGame->ShowActivatedCardInfo(code);
+			mainGame->ShowActivatedCardInfo(code,desc,ct);
 		} else {
 			soundManager.PlaySoundEffect(SOUND_ACTIVATE);
 			mainGame->showcardcode = code;
@@ -3107,7 +3133,8 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		if(mainGame->dInfo.isReplay && mainGame->appearance->Minimal()
 			&& ct > 0 && ct <= mainGame->dField.chains.size()) {
 			std::lock_guard<std::mutex> lock(mainGame->gMutex);
-			mainGame->ShowActivatedCardInfo(mainGame->dField.chains[ct - 1].code);
+			const auto& chain=mainGame->dField.chains[ct - 1];
+            mainGame->ShowActivatedCardInfo(chain.code,chain.desc,ct,true);
 		}
 		if(mainGame->dField.chains.size() > 1 || mainGame->gameConf.draw_single_chain) {
 			if (mainGame->dField.last_chain)
@@ -3123,10 +3150,12 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 		return true;
 	}
 	case MSG_CHAIN_SOLVED: {
-		/*int ct = */BufferIO::Read<uint8_t>(pbuf);
+		int ct = BufferIO::Read<uint8_t>(pbuf);
+        {std::lock_guard<std::mutex> lock(mainGame->gMutex);mainGame->ClearActivatedCardInfo(ct);}
 		return true;
 	}
 	case MSG_CHAIN_END: {
+        {std::lock_guard<std::mutex> lock(mainGame->gMutex);mainGame->ClearActivatedCardInfo();}
 		for(auto chit = mainGame->dField.chains.begin(); chit != mainGame->dField.chains.end(); ++chit) {
 			for(auto tgit = chit->target.begin(); tgit != chit->target.end(); ++tgit)
 				(*tgit)->is_showchaintarget = false;
@@ -3146,6 +3175,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, size_t len) {
 			mainGame->WaitFrameSignal(30);
 			mainGame->showcard = 0;
 		}
+        {std::lock_guard<std::mutex> lock(mainGame->gMutex);mainGame->ClearActivatedCardInfo(ct);}
 		return true;
 	}
 	case MSG_CARD_SELECTED: {

@@ -27,6 +27,7 @@ public:
 	irr::video::S3DVertex vFieldDeck[2][4];
 	irr::video::S3DVertex vFieldGrave[2][2][4];    //[player][rule], rule = 0: dule_rule <= 3, 1: dule_rule >= 4
 	irr::video::S3DVertex vFieldExtra[2][4];
+    irr::video::S3DVertex vReplayFieldSpell[2][4];
 	irr::video::S3DVertex vFieldRemove[2][2][4];   //[player][rule]
 	irr::video::S3DVertex vFieldMzone[2][7][4];    //[player][sequence]
 	irr::video::S3DVertex vFieldSzone[2][8][2][4]; //[player][sequence][rule]

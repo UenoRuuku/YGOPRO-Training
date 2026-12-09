@@ -351,7 +351,7 @@ void Game::DrawBackGround() {
 		filter = 0x100;
 		for (int i = 0; i < 8; ++i, filter <<= 1) {
 			if (dField.selectable_field & filter)
-				DrawSelectionLine(matManager.vFieldSzone[0][i][rule], !(dField.selected_field & filter), 0xff0000ff);
+				DrawSelectionLine(SpellZone(0,i,rule), !(dField.selected_field & filter), 0xff0000ff);
 		}
 		filter = 0x10000;
 		for (int i = 0; i < 7; ++i, filter <<= 1) {
@@ -361,7 +361,7 @@ void Game::DrawBackGround() {
 		filter = 0x1000000;
 		for (int i = 0; i < 8; ++i, filter <<= 1) {
 			if (dField.selectable_field & filter)
-				DrawSelectionLine(matManager.vFieldSzone[1][i][rule], !(dField.selected_field & filter), 0xff0000ff);
+				DrawSelectionLine(SpellZone(1,i,rule), !(dField.selected_field & filter), 0xff0000ff);
 		}
 	}
 	//disabled field
@@ -378,8 +378,8 @@ void Game::DrawBackGround() {
 		filter = 0x100;
 		for (int i = 0; i < 8; ++i, filter <<= 1) {
 			if (dField.disabled_field & filter) {
-				driver->draw3DLine(matManager.vFieldSzone[0][i][rule][0].Pos, matManager.vFieldSzone[0][i][rule][3].Pos, 0xffffffff);
-				driver->draw3DLine(matManager.vFieldSzone[0][i][rule][1].Pos, matManager.vFieldSzone[0][i][rule][2].Pos, 0xffffffff);
+				driver->draw3DLine(SpellZone(0,i,rule)[0].Pos, SpellZone(0,i,rule)[3].Pos, 0xffffffff);
+				driver->draw3DLine(SpellZone(0,i,rule)[1].Pos, SpellZone(0,i,rule)[2].Pos, 0xffffffff);
 			}
 		}
 		filter = 0x10000;
@@ -392,8 +392,8 @@ void Game::DrawBackGround() {
 		filter = 0x1000000;
 		for (int i = 0; i < 8; ++i, filter <<= 1) {
 			if (dField.disabled_field & filter) {
-				driver->draw3DLine(matManager.vFieldSzone[1][i][rule][0].Pos, matManager.vFieldSzone[1][i][rule][3].Pos, 0xffffffff);
-				driver->draw3DLine(matManager.vFieldSzone[1][i][rule][1].Pos, matManager.vFieldSzone[1][i][rule][2].Pos, 0xffffffff);
+				driver->draw3DLine(SpellZone(1,i,rule)[0].Pos, SpellZone(1,i,rule)[3].Pos, 0xffffffff);
+				driver->draw3DLine(SpellZone(1,i,rule)[1].Pos, SpellZone(1,i,rule)[2].Pos, 0xffffffff);
 			}
 		}
 	}
@@ -412,7 +412,7 @@ void Game::DrawBackGround() {
 				DrawLinkedZones(pcard);
 			}
 		} else if (dField.hovered_location == LOCATION_SZONE)
-			vertex = matManager.vFieldSzone[dField.hovered_controler][dField.hovered_sequence][rule];
+			vertex = SpellZone(dField.hovered_controler,dField.hovered_sequence,rule);
 		else if (dField.hovered_location == LOCATION_GRAVE)
 			vertex = matManager.vFieldGrave[dField.hovered_controler][rule];
 		else if (dField.hovered_location == LOCATION_REMOVED)
@@ -435,14 +435,21 @@ void Game::DrawBackGround() {
 	}
 }
 void Game::DrawMinimalBoard() {
-    const auto& p=appearance->Palette();DuelView view(window_size,ModernReplay());
+    const auto& p=appearance->Palette();DuelView view(window_size,ModernReplay(),dInfo.duel_rule);
     auto rect=[&](irr::core::vector3df a,irr::core::vector3df b) {
         auto x=view.Project(a),y=view.Project(b);
         return Resize((int)std::min(x.X,y.X),(int)std::min(x.Y,y.Y),(int)std::max(x.X,y.X),(int)std::max(x.Y,y.Y));
     };
-    appearance->DrawPanel(ModernReplay()?rect({-.05f,-3.3f,0},{7.95f,3.3f,0}):rect({-1,-4.05f,0},{8.9f,4.05f,0}),true);
+    auto replayLeft=dInfo.duel_rule>=4?1.05f:-.05f,replayRight=dInfo.duel_rule>=4?6.85f:7.95f;
+    appearance->DrawPanel(ModernReplay()?rect({replayLeft,-3.3f,0},{replayRight,3.3f,0}):rect({-1,-4.05f,0},{8.9f,4.05f,0}),true);
     if(ModernReplay()) {
         ReplayView layout(window_size);
+        if(!layout.portrait) for(int player=0;player<2;++player) {
+            auto area=layout.hands[player];appearance->DrawPanel(area,true);
+            area.LowerRightCorner.Y=area.UpperLeftCorner.Y+layout.HeaderHeight();
+            wchar_t title[64];myswprintf(title,player?L"对方手牌 %d":L"我方手牌 %d",(int)dField.hand[player].size());
+            textFont->drawUstring(title,area,p.muted,true,true,&area);
+        }
         for(int i=0;i<2;++i) {
             auto area=layout.piles[i];appearance->DrawPanel(area,true);
             area.LowerRightCorner.Y=area.UpperLeftCorner.Y+layout.HeaderHeight();
@@ -458,13 +465,13 @@ void Game::DrawMinimalBoard() {
         textFont->drawUstring(label,r,p.muted,true,true,&r);
     };
     for(int player=0;player<2;++player) {
-        for(int i=0;i<5;++i) {zone(matManager.vFieldMzone[player][i],L"M");zone(matManager.vFieldSzone[player][i][rule],L"S");}
+        for(int i=0;i<5;++i) {zone(matManager.vFieldMzone[player][i],L"M");zone(SpellZone(player,i,rule),L"S");}
         if(!ModernReplay()) {
             zone(matManager.vFieldDeck[player],L"DECK");zone(matManager.vFieldExtra[player],L"EX");
             zone(matManager.vFieldGrave[player][rule],L"GY");zone(matManager.vFieldRemove[player][rule],L"BAN");
         }
-        zone(matManager.vFieldSzone[player][5][rule],L"F");
-        if(rule==0) for(int i=6;i<8;++i) zone(matManager.vFieldSzone[player][i][rule],L"P");
+        zone(SpellZone(player,5,rule),L"F");
+        if(rule==0) for(int i=6;i<8;++i) zone(SpellZone(player,i,rule),L"P");
     }
     if(rule) {zone(matManager.vFieldMzone[0][5],L"EX M");zone(matManager.vFieldMzone[0][6],L"EX M");}
 }
@@ -503,7 +510,7 @@ void Game::DrawActivationPulse() {
     driver->drawVertexPrimitiveList(vertices,segments*4,indices,segments*4);
 }
 void Game::DrawMinimalDuelHud() {
-    const auto& p=appearance->Palette();DuelView view(window_size,ModernReplay());
+    const auto& p=appearance->Palette();DuelView view(window_size,ModernReplay(),dInfo.duel_rule);
     bool localTurn=(dInfo.turn%2 && dInfo.isFirst)||(!(dInfo.turn%2)&&!dInfo.isFirst);
     for(int player=0;player<2;++player) {
         const auto hud=ModernReplay()?ReplayView(window_size).Reference(ReplayView(window_size).hud[player]):DuelView::PlayerHud(player);
@@ -733,7 +740,7 @@ void Game::DrawCard(ClientCard* pcard) {
         ReplayStrip strip=pcard->location==LOCATION_HAND?(pcard->controler?ReplayStrip::OpponentHand:ReplayStrip::SelfHand):
             (pcard->location==LOCATION_GRAVE?ReplayStrip::Grave:ReplayStrip::Banished);
         int count=pcard->location==LOCATION_HAND?(int)dField.hand[pcard->controler].size():(pcard->location==LOCATION_GRAVE?(int)dField.grave[0].size():(int)dField.remove[0].size());
-        float scale=ReplayView(window_size).Card(strip,count,pcard->sequence,pcard->is_hovered).getHeight()/DuelView(window_size,true).pixelsPerUnit;
+        float scale=ReplayView(window_size).Card(strip,count,pcard->sequence,pcard->is_hovered).getHeight()/DuelView(window_size,true,dInfo.duel_rule).pixelsPerUnit;
         irr::core::matrix4 sizing;sizing.setScale(irr::core::vector3df(scale,scale,1));transform*=sizing;
     }
     driver->setTransform(irr::video::ETS_WORLD, transform);
@@ -847,8 +854,8 @@ void Game::DrawMisc() {
 		}
 		if(dField.pzone_act[player]) {
 			int seq = dInfo.duel_rule >= 4 ? 0 : 6;
-			im.setTranslation(irr::core::vector3df((matManager.vFieldSzone[player][seq][rule][0].Pos.X + matManager.vFieldSzone[player][seq][rule][1].Pos.X) / 2,
-				(matManager.vFieldSzone[player][seq][rule][0].Pos.Y + matManager.vFieldSzone[player][seq][rule][2].Pos.Y) / 2, 0.03f));
+			im.setTranslation(irr::core::vector3df((SpellZone(player,seq,rule)[0].Pos.X + SpellZone(player,seq,rule)[1].Pos.X) / 2,
+				(SpellZone(player,seq,rule)[0].Pos.Y + SpellZone(player,seq,rule)[2].Pos.Y) / 2, 0.03f));
 			driver->setTransform(irr::video::ETS_WORLD, im);
 			driver->drawVertexPrimitiveList(matManager.vActivate, 4, matManager.iRectangle, 2);
 		}

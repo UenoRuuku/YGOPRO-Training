@@ -226,6 +226,7 @@ public:
     void DrawMinimalBoard();
     void DrawMinimalDuelHud();
     void UpdateDuelView();
+    irr::video::S3DVertex* SpellZone(int player,int sequence,int rule) const;
 	void DrawStatus(ClientCard* pcard, int x1, int y1, int x2, int y2);
 	void DrawGUI(); // called from MainLoop with gMutex held
 	void DrawSpec();
@@ -240,8 +241,10 @@ public:
 	void LoadConfig(const char* file);
 	void SaveConfig();
 	void ShowCardInfo(int code, bool resize = false);
-	void ShowActivatedCardInfo(int code); // Caller holds gMutex.
+	void ShowActivatedCardInfo(int code,uint32_t desc=0,int chain=0,bool resolving=false); // Caller holds gMutex.
 	void NotifyReplayPreviewInput(const irr::SEvent& event);
+	void ClearActivatedCardInfo(int chain=0); // Caller holds gMutex.
+    void LayoutReplayEffectText(int scroll=0);
 	void UpdateReplayCardPreview(); // Caller holds gMutex.
 	void ClearCardInfo(int player = 0);
 	void AddLog(const wchar_t* msg, int param = 0);
@@ -361,6 +364,7 @@ public:
     irr::gui::IGUIComboBox *cbVideoOrientation{},*cbVideoResolution{},*cbVideoFps{};
     irr::gui::IGUICheckBox *chkVideoEffects{},*chkVideoMusic{};
 	ReplayCardPreview replayCardPreview;
+    uint64_t showingEffectRevision=0;
 	int showingcode{};
 	const wchar_t* showingtext{};
 	// Store a world position, never a card pointer that undo could invalidate.
@@ -416,6 +420,8 @@ public:
 	irr::gui::IGUIEnvironment* env{};
 	irr::gui::CGUITTFont* guiFont{};
 	irr::gui::CGUITTFont* textFont{};
+    irr::gui::CGUITTFont* replayBodyFont{};
+    irr::gui::CGUITTFont* replayEffectFont{};
 	irr::gui::CGUITTFont* numFont{};
 	irr::gui::CGUITTFont* adFont{};
 	irr::gui::CGUITTFont* lpcFont{};
@@ -441,6 +447,8 @@ public:
 	irr::gui::IGUIStaticText* stDataInfo{};
 	irr::gui::IGUIStaticText* stSetName{};
 	irr::gui::IGUIStaticText* stText{};
+    irr::gui::IGUITab* replayEffectPanel{};
+    irr::gui::IGUIStaticText *stReplayEffect{},*stReplayBody{};
 	irr::gui::IGUIScrollBar* scrCardText{};
 	irr::gui::IGUIListBox* lstLog{};
 	irr::gui::IGUIButton* btnClearLog{};

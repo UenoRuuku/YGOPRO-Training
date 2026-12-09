@@ -773,8 +773,8 @@ void ClientField::GetChainLocation(int controler, int location, int sequence, ir
 		break;
 	}
 	case LOCATION_SZONE: {
-		t->X = (matManager.vFieldSzone[controler][sequence][rule][0].Pos.X + matManager.vFieldSzone[controler][sequence][rule][1].Pos.X) / 2;
-		t->Y = (matManager.vFieldSzone[controler][sequence][rule][0].Pos.Y + matManager.vFieldSzone[controler][sequence][rule][2].Pos.Y) / 2;
+		t->X = (mainGame->SpellZone(controler,sequence,rule)[0].Pos.X + mainGame->SpellZone(controler,sequence,rule)[1].Pos.X) / 2;
+		t->Y = (mainGame->SpellZone(controler,sequence,rule)[0].Pos.Y + mainGame->SpellZone(controler,sequence,rule)[2].Pos.Y) / 2;
 		t->Z = 0.03f;
 		break;
 	}
@@ -807,7 +807,7 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
         ReplayStrip strip=location==LOCATION_HAND?(controler?ReplayStrip::OpponentHand:ReplayStrip::SelfHand):
             (location==LOCATION_GRAVE?ReplayStrip::Grave:ReplayStrip::Banished);
         int count=location==LOCATION_HAND?(int)hand[controler].size():(location==LOCATION_GRAVE?(int)grave[0].size():(int)remove[0].size());
-        ReplayView layout(mainGame->window_size);DuelView view(mainGame->window_size,true);
+        ReplayView layout(mainGame->window_size);DuelView view(mainGame->window_size,true,mainGame->dInfo.duel_rule);
         auto center=layout.Card(strip,count,sequence,pcard->is_hovered).getCenter();
         *t=view.BoardPoint(center.X*1024.f/mainGame->window_size.Width,center.Y*640.f/mainGame->window_size.Height);
         t->Z=pcard->is_hovered?2.f:.5f+sequence*.001f;
@@ -936,8 +936,8 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
 		break;
 	}
 	case LOCATION_SZONE: {
-		t->X = (matManager.vFieldSzone[controler][sequence][rule][0].Pos.X + matManager.vFieldSzone[controler][sequence][rule][1].Pos.X) / 2;
-		t->Y = (matManager.vFieldSzone[controler][sequence][rule][0].Pos.Y + matManager.vFieldSzone[controler][sequence][rule][2].Pos.Y) / 2;
+		t->X = (mainGame->SpellZone(controler,sequence,rule)[0].Pos.X + mainGame->SpellZone(controler,sequence,rule)[1].Pos.X) / 2;
+		t->Y = (mainGame->SpellZone(controler,sequence,rule)[0].Pos.Y + mainGame->SpellZone(controler,sequence,rule)[2].Pos.Y) / 2;
 		t->Z = 0.01f;
 		if (controler == 0) {
 			r->X = 0.0f;
@@ -1043,7 +1043,7 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
         (controler==1 && (location==LOCATION_GRAVE || location==LOCATION_REMOVED)))) {
         int index=location==LOCATION_DECK?0:location==LOCATION_EXTRA?1:location==LOCATION_GRAVE?2:3;
         auto center=ReplayView(mainGame->window_size).Counter(controler,index).getCenter();
-        *t=DuelView(mainGame->window_size,true).BoardPoint(center.X*1024.f/mainGame->window_size.Width,center.Y*640.f/mainGame->window_size.Height);
+        *t=DuelView(mainGame->window_size,true,mainGame->dInfo.duel_rule).BoardPoint(center.X*1024.f/mainGame->window_size.Width,center.Y*640.f/mainGame->window_size.Height);
         t->Z=.5f+sequence*.001f;
     }
 	if(setTrans) {

@@ -17,16 +17,16 @@ struct DuelView {
     static irr::core::recti PlayerHud(int player) { return player?irr::core::recti(706,0,1006,28):irr::core::recti(316,586,460,614); }
     bool replay=false;
     float pixelsPerUnit=1.f;
-    explicit DuelView(irr::core::dimension2du size,bool replayMode=false):viewport(size),replay(replayMode) {
+    explicit DuelView(irr::core::dimension2du size,bool replayMode=false,int duelRule=4):viewport(size),replay(replayMode) {
         float w=(float)std::max(1u,size.Width),h=(float)std::max(1u,size.Height);
         // Reserve a separate right action rail and left details panel.
         // One uniform scale keeps both rendering and picking in card proportions.
-        float scale=std::min(w*620.f/1024.f/10.f,h*580.f/640.f/8.9f);
+        float scale=std::min(w*620.f/1024.f/9.6f,h*580.f/640.f/8.9f);
         float cx=3.95f-(w*620.f/1024.f-w/2)/scale;
         float cy=(h*320.f/640.f-h/2)/scale;
         if(replay) {
             ReplayView layout(size);
-            scale=std::max(.001f,std::min(layout.board.getWidth()/ReplayView::BoardWidth,layout.board.getHeight()/ReplayView::BoardHeight));
+            scale=std::max(.001f,std::min(layout.board.getWidth()/(duelRule>=4?ReplayView::BoardWidth:8.f),layout.board.getHeight()/ReplayView::BoardHeight));
             cx=3.95f-(layout.board.getCenter().X-w/2)/scale;
             cy=-(layout.board.getCenter().Y-h/2)/scale;
         }

@@ -9,7 +9,7 @@ enum class ReplayStrip { SelfHand, OpponentHand, Grave, Banished };
 struct ReplayView {
     irr::core::dimension2du viewport;
     bool portrait;
-    static constexpr float BoardWidth=8.f,BoardHeight=6.7f;
+    static constexpr float BoardWidth=5.8f,BoardHeight=6.7f;
     irr::core::recti board, info, image, details, controls, status, hud[2], counters[2], hands[2], piles[2];
     explicit ReplayView(irr::core::dimension2du size):viewport(size),portrait(size.Height>size.Width) {
         float w=(float)std::max(1u,size.Width),h=(float)std::max(1u,size.Height);
@@ -25,11 +25,12 @@ struct ReplayView {
             controls=r(.012f,.98f,.991f,.998f);
         } else {
             info=r(.008f,.015f,.145f,.985f);image=r(.008f,.015f,.145f,.36f);details=r(.008f,.375f,.145f,.985f);
-            board=r(.155f,.20f,.817f,.815f);
-            hands[1]=r(.155f,.055f,.817f,.135f);hands[0]=r(.155f,.86f,.817f,.95f);
-            hud[1]=r(.155f,.01f,.817f,.05f);hud[0]=r(.155f,.96f,.817f,.995f);
-            counters[1]=r(.155f,.14f,.817f,.164f);counters[0]=r(.155f,.825f,.817f,.851f);
-            status=r(.155f,.167f,.817f,.193f);
+            // Large upright hands flank the field instead of consuming its top and bottom.
+            board=r(.26f,.12f,.705f,.93f);
+            hands[0]=r(.155f,.075f,.25f,.955f);hands[1]=r(.715f,.075f,.817f,.955f);
+            hud[1]=r(.26f,.008f,.705f,.045f);hud[0]=r(.26f,.965f,.705f,.998f);
+            counters[1]=r(.26f,.05f,.705f,.073f);counters[0]=r(.26f,.935f,.705f,.958f);
+            status=r(.26f,.078f,.705f,.108f);
             piles[0]=r(.83f,.025f,.992f,.455f);piles[1]=r(.83f,.485f,.992f,.915f);
             controls=r(.83f,.94f,.992f,.99f);
         }
@@ -53,11 +54,11 @@ struct ReplayView {
     irr::core::rectf Card(ReplayStrip kind,int count,int sequence,bool hovered=false) const {
         auto outer=Area(kind);bool pile=kind==ReplayStrip::Grave||kind==ReplayStrip::Banished;
         float pad=std::max(3.f,std::min(8.f,outer.getWidth()*.08f));
-        irr::core::rectf area((float)outer.UpperLeftCorner.X+pad,(float)outer.UpperLeftCorner.Y+pad+(pile?HeaderHeight():0),
+        irr::core::rectf area((float)outer.UpperLeftCorner.X+pad,(float)outer.UpperLeftCorner.Y+pad+((pile||!portrait)?HeaderHeight():0),
                              (float)outer.LowerRightCorner.X-pad,(float)outer.LowerRightCorner.Y-pad);
         float height=std::max(1.f,std::min(area.getHeight()-4.f,area.getWidth()/.7f)),width=height*.7f;
-        if(pile && portrait) {
-            float step=count>1?std::min(height+6.f,(area.getHeight()-height)/std::max(1,count-1)):0.f;
+        if((pile && portrait)||(!pile && !portrait)) {
+            float step=count>1?std::max(0.f,std::min(height+6.f,(area.getHeight()-height)/std::max(1,count-1))):0.f;
             float x=area.UpperLeftCorner.X+(area.getWidth()-width)*.5f-(hovered?pad*.5f:0.f);
             float y=area.UpperLeftCorner.Y+sequence*step;
             return {x,y,x+width,y+height};

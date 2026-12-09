@@ -1,4 +1,5 @@
 #include "duel_view.h"
+#include "replay_effect_text.h"
 #include "config.h"
 #include "game.h"
 #include "resource_manager.h"
@@ -235,6 +236,8 @@ bool Game::Initialize() {
 	adFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 12);
 	lpcFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 48);
 	guiFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, gameConf.textfontsize);
+    replayEffectFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, std::max(9,(int)(gameConf.textfontsize*.8f)));
+    replayBodyFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, std::max(9,(int)(gameConf.textfontsize*.68f)));
 	smgr = device->getSceneManager();
 	device->setWindowCaption(L"YGO-PRO-Training");
 	device->setResizable(true);
@@ -429,6 +432,11 @@ bool Game::Initialize() {
 	scrCardText->setLargeStep(1);
 	scrCardText->setSmallStep(1);
 	scrCardText->setVisible(false);
+    replayEffectPanel=env->addTab({15,106,262,324},tabInfo);
+    replayEffectPanel->setDrawBackground(false);
+    replayEffectPanel->setVisible(false);
+    stReplayEffect=env->addStaticText(L"",{0,0,247,1},false,false,replayEffectPanel);
+    stReplayBody=env->addStaticText(L"",{0,0,247,1},false,false,replayEffectPanel);
 	//log
 	irr::gui::IGUITab* tabLog = wInfos->addTab(dataManager.GetSysString(1271));
 	lstLog = env->addListBox(irr::core::rect<irr::s32>(10, 10, 290, 290), tabLog, LISTBOX_LOG, false);
@@ -1366,10 +1374,13 @@ void Game::MainLoop() {
 	appearance.reset();
 	device->drop();
 }
+irr::video::S3DVertex* Game::SpellZone(int player,int sequence,int rule) const {
+    return appearance && appearance->Minimal() && sequence==5?matManager.vReplayFieldSpell[player]:matManager.vFieldSzone[player][sequence][rule];
+}
 void Game::UpdateDuelView() {
     if(!camera) return;
     if(appearance && appearance->Minimal()) {
-        DuelView v(window_size,ModernReplay());camera->setProjectionMatrix(v.projection,true);camera->setViewMatrixAffector(v.view);
+        DuelView v(window_size,ModernReplay(),dInfo.duel_rule);camera->setProjectionMatrix(v.projection,true);camera->setViewMatrixAffector(v.view);
     } else {
         irr::core::matrix4 projection,view;
         BuildProjectionMatrix(projection,-.90f,.45f,-.42f,.42f,1.f,100.f);
@@ -1397,20 +1408,18 @@ irr::core::dimension2d<irr::u32> Game::GetGUIFontDimension(const wchar_t* text) 
 	return guiFont->getDimension(text);
 }
 void Game::InitStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cWidth, irr::u32 cHeight, irr::gui::CGUITTFont* font, const wchar_t* text) {
-	std::wstring format_text;
-	format_text = SetStaticText(pControl, cWidth, font, text);
-	if(font->getDimension(format_text.c_str()).Height <= cHeight) {
+	if(pControl == stText && appearance && appearance->Minimal()) font = textFont;
+	const auto format_text = SetStaticText(pControl, cWidth, font, text);
+	const auto height = font->getDimension(format_text.c_str()).Height;
+	if(height <= cHeight) {
 		scrCardText->setVisible(false);
-		if(env->hasFocus(scrCardText))
-			env->removeFocus(scrCardText);
+		if(env->hasFocus(scrCardText)) env->removeFocus(scrCardText);
 		return;
 	}
-	format_text = SetStaticText(pControl, cWidth-25, font, text);
-	irr::u32 fontheight = font->getDimension(L"A").Height + font->getKerningHeight();
-	irr::u32 step = (font->getDimension(format_text.c_str()).Height - cHeight) / fontheight + 1;
+	const irr::u32 lineHeight = std::max(1u, font->getDimension(L"A").Height);
 	scrCardText->setVisible(true);
 	scrCardText->setMin(0);
-	scrCardText->setMax(step);
+	scrCardText->setMax((height - cHeight + lineHeight - 1) / lineHeight);
 	scrCardText->setPos(0);
 }
 std::wstring Game::SetStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cWidth, irr::gui::CGUITTFont* font, const wchar_t* text, irr::u32 pos) {
@@ -1418,7 +1427,14 @@ std::wstring Game::SetStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cW
 		pControl->setText(text); // Let the active modern font wrap to the actual confirmation width.
 		return text;
 	}
-	irr::u32 _width = 0, _height = 0;
+	if(pControl == stText) {
+		if(appearance && appearance->Minimal()) font = textFont;
+		pControl->setOverrideFont(font);
+		pControl->setWordWrap(false); // The explicit line breaks below are also used by the scrollbar.
+		cWidth = cWidth > 4 ? cWidth - 4 : 1; // Allow for glyph overhang at the right edge.
+	}
+	int _width = 0;
+	irr::u32 _height = 0;
 	wchar_t prev = 0;
 	std::wstring result;
 	result.reserve(4096);
@@ -1426,7 +1442,7 @@ std::wstring Game::SetStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cW
 
 	for(size_t i = 0; i < text_len ; ++i) {
 		wchar_t c = text[i];
-		irr::u32 w = font->getCharDimension(c).Width + font->getKerningWidth(c, prev);
+		int w = (int)font->getCharDimension(c).Width + font->getKerningWidth(c, prev);
 		prev = c;
 		if (c == L'\r') {
 			continue;
@@ -1440,7 +1456,7 @@ std::wstring Game::SetStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cW
 				result.clear();
 			continue;
 		}
-		if (_width > 0 && _width + w > cWidth) {
+		if (_width > 0 && _width + w > (int)cWidth) {
 			result.push_back(L'\n');
 			_width = 0;
 			_height++;
@@ -1448,6 +1464,7 @@ std::wstring Game::SetStaticText(irr::gui::IGUIStaticText* pControl, irr::u32 cW
 			if (_height == pos)
 				result.clear();
 		}
+		if(!prev) w = (int)font->getCharDimension(c).Width + font->getKerningWidth(c, 0);
 		_width += w;
 		result.push_back(c);
 	}
@@ -2328,11 +2345,67 @@ uint64_t ReplayPreviewNow() {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 }
-void Game::ShowActivatedCardInfo(int code) {
+void Game::ShowActivatedCardInfo(int code,uint32_t desc,int chain,bool resolving) {
     if(dInfo.isReplay) {
-        replayCardPreview.Effect(code);
+        replayCardPreview.Effect(code,desc,chain,resolving);
         if(replayCardPreview.AutomaticCard(ReplayPreviewNow())) ShowCardInfo(code);
     } else ShowCardInfo(code);
+}
+void Game::ClearActivatedCardInfo(int chain) {
+    if(!dInfo.isReplay) return;
+    replayCardPreview.EndEffect(chain);
+    if(showingcode && (uint32_t)showingcode==replayCardPreview.EffectCode() && appearance->Minimal()) ShowCardInfo(showingcode);
+}
+void Game::LayoutReplayEffectText(int scroll) {
+    const auto area=stText->getRelativePosition();
+    replayEffectPanel->setRelativePosition(area);
+    const int width=std::max(1,area.getWidth()-4),height=std::max(1,area.getHeight());
+    std::wstring active;
+    if(replayCardPreview.Active() && replayCardPreview.EffectCode()==(uint32_t)showingcode) {
+        const auto desc=replayCardPreview.Description();
+        const wchar_t* raw=desc?dataManager.GetDesc(desc):nullptr;
+        std::wstring description=raw && std::wcscmp(raw,dataManager.unknown_string)?raw:L"";
+        auto original=(uint32_t)showingcode;
+        auto it=dataManager.GetDataTable().find(showingcode);
+        if(it!=dataManager.GetDataTable().end()) original=it->second.get_original_code();
+        auto effect=FindReplayEffect(showingtext,description,showingcode,original,desc);
+        active=effect;
+    }
+    auto* activeFont=replayEffectFont?replayEffectFont:textFont;
+    stReplayEffect->setOverrideFont(activeFont);
+    stReplayEffect->setOverrideColor(irr::video::SColor(0xff000000));
+    auto activeText=SetStaticText(stReplayEffect,width,activeFont,active.c_str());
+    int activeHeight=active.empty()?0:(int)activeFont->getDimension(activeText.c_str()).Height;
+    // A video has no interactive scrolling: fit the active effect before considering clipping.
+    irr::gui::CGUITTFont* fittedFont=nullptr;
+    for(int size=std::max(9,(int)(gameConf.textfontsize*yScale*.8f))-1;
+        videoExporting && activeHeight>height && size>=9;--size) {
+        auto* next=irr::gui::CGUITTFont::createTTFont(env,gameConf.textfont,size);
+        if(!next) break;
+        if(fittedFont) fittedFont->drop();
+        fittedFont=next;activeFont=next;
+        stReplayEffect->setOverrideFont(activeFont);
+        activeText=SetStaticText(stReplayEffect,width,activeFont,active.c_str());
+        activeHeight=activeFont->getDimension(activeText.c_str()).Height;
+    }
+    if(fittedFont) fittedFont->drop(); // The static text retains its font reference.
+    stReplayBody->setOverrideFont(replayBodyFont?replayBodyFont:textFont);
+    stReplayBody->setOverrideColor(irr::video::SColor(0xff96969c));
+    const bool showBody=!videoExporting;
+    auto bodyText=SetStaticText(stReplayBody,width,replayBodyFont?replayBodyFont:textFont,showBody?showingtext:L"");
+    int bodyHeight=showBody?(int)(replayBodyFont?replayBodyFont:textFont)->getDimension(bodyText.c_str()).Height:0;
+    int gap=activeHeight && bodyHeight?std::max(8,(int)(8*yScale)):0;
+    const int total=activeHeight+gap+bodyHeight;
+    const int maximum=std::max(0,total-height);
+    scroll=videoExporting?0:std::max(0,std::min(scroll,maximum));
+    stReplayEffect->setRelativePosition({0,-scroll,width,activeHeight-scroll});
+    stReplayEffect->setVisible(activeHeight>0);
+    stReplayBody->setRelativePosition({0,activeHeight+gap-scroll,width,total-scroll});
+    stReplayBody->setVisible(showBody);
+    scrCardText->setMin(0);scrCardText->setMax(maximum);scrCardText->setPos(scroll);
+    scrCardText->setSmallStep(std::max(1,(int)textFont->getDimension(L"A").Height));
+    scrCardText->setLargeStep(std::max(1,height*3/4));
+    scrCardText->setVisible(!videoExporting && maximum>0);
 }
 void Game::NotifyReplayPreviewInput(const irr::SEvent& event) {
     if(!dInfo.isReplay || !appearance->Minimal()) return;
@@ -2349,11 +2422,13 @@ void Game::UpdateReplayCardPreview() {
     if(dInfo.isReplay && !dInfo.isReplaySkiping && appearance->Minimal()) {
         auto code=replayCardPreview.AutomaticCard(ReplayPreviewNow());
         if(code) ShowCardInfo(code);
+        else if(showingcode && !replayCardPreview.EffectCode() && showingEffectRevision!=replayCardPreview.Revision()) ShowCardInfo(showingcode);
     }
 }
 void Game::ShowCardInfo(int code, bool resize) {
-	if(showingcode == code && !resize)
+	if(showingcode == code && !resize && showingEffectRevision==replayCardPreview.Revision())
 		return;
+    showingEffectRevision=replayCardPreview.Revision();
 	wchar_t formatBuffer[256];
 	auto& _datas = dataManager.GetDataTable();
 	auto cit = _datas.find(code);
@@ -2366,11 +2441,16 @@ void Game::ShowCardInfo(int code, bool resize) {
 	else {
 		myswprintf(formatBuffer, L"%ls[%08d]", dataManager.GetName(code), code);
 	}
-	stName->setText(formatBuffer);
-	if(!(appearance && appearance->Minimal()) && (int)guiFont->getDimension(formatBuffer).Width > stName->getRelativePosition().getWidth() - gameConf.textfontsize)
+	if(dInfo.isReplay) {
+        auto nameCode=is_valid?cit->second.get_original_code():(uint32_t)code;
+        stName->setText(dataManager.GetName(nameCode));
+    } else stName->setText(formatBuffer);
+	if(!dInfo.isReplay && !(appearance && appearance->Minimal()) && (int)guiFont->getDimension(formatBuffer).Width > stName->getRelativePosition().getWidth() - gameConf.textfontsize)
 		stName->setToolTipText(formatBuffer);
 	else
 		stName->setToolTipText(nullptr);
+    // Keep the type/race/attribute line compact in the narrow replay sidebar.
+    stInfo->setOverrideFont(ModernReplay()?replayEffectFont:nullptr);
 	int offset = 0;
 	if (is_valid && !gameConf.hide_setname) {
 		auto& cd = cit->second;
@@ -2452,19 +2532,35 @@ void Game::ShowCardInfo(int code, bool resize) {
 		scrCardText->setRelativePosition(irr::core::rect<irr::s32>(287 * xScale - 20, 60 + offset, 287 * xScale, 324 * yScale));
 	}
     if(ModernReplay() && !ReplayView(window_size).portrait) {
-        int width=wInfos->getRelativePosition().getWidth()-12;
-        int bottom=wInfos->getRelativePosition().getHeight()-36;
+        int width=stText->getParent()->getRelativePosition().getWidth()-6;
+        int bottom=stText->getParent()->getRelativePosition().getHeight()-6;
         stName->setRelativePosition({6,4,width,42});
         stInfo->setRelativePosition({6,44,width,84});
         stDataInfo->setRelativePosition({6,84,width,118});
         stSetName->setRelativePosition({6,118,width,118+offset});
-        stText->setRelativePosition({6,122+offset,width-16,bottom});
+        stText->setRelativePosition({6,122+offset,width,bottom});
         scrCardText->setRelativePosition({width-16,122+offset,width,bottom});
     }
+    // Keep the scrollbar outside the text and inside the actual tab client area.
+    auto textBounds=stText->getRelativePosition();
+    const auto client=stText->getParent()->getRelativePosition();
+    const int right=std::min(textBounds.LowerRightCorner.X,client.getWidth()-6);
+    const int bottom=std::min(textBounds.LowerRightCorner.Y,client.getHeight()-6);
+    const int scrollWidth=std::max(12,std::min(24,(int)(16*yScale)));
+    const int textRight=std::max(textBounds.UpperLeftCorner.X+1,right-scrollWidth-5);
+    textBounds.LowerRightCorner={textRight,std::max(textBounds.UpperLeftCorner.Y+1,bottom)};
+    stText->setRelativePosition(textBounds);
+    scrCardText->setRelativePosition({textRight+5,textBounds.UpperLeftCorner.Y,right,textBounds.LowerRightCorner.Y});
 	showingcode = code;
 	showingtext = dataManager.GetText(code);
 	const auto& tsize = stText->getRelativePosition();
-	InitStaticText(stText, tsize.getWidth(), tsize.getHeight(), guiFont, showingtext);
+    const bool replayEffects=ModernReplay() && !ReplayView(window_size).portrait;
+    stText->setVisible(!replayEffects);replayEffectPanel->setVisible(replayEffects);
+    if(replayEffects) LayoutReplayEffectText();
+    else {
+        scrCardText->setSmallStep(1);scrCardText->setLargeStep(1);
+        InitStaticText(stText, tsize.getWidth(), tsize.getHeight(), guiFont, showingtext);
+    }
 }
 void Game::ClearCardInfo(int player) {
 	imgCard->setImage(imageManager.tCover[player]);
@@ -2474,6 +2570,7 @@ void Game::ClearCardInfo(int player) {
 	stDataInfo->setText(L"");
 	stSetName->setText(L"");
 	stText->setText(L"");
+    stReplayEffect->setText(L"");stReplayBody->setText(L"");replayEffectPanel->setVisible(false);
 	scrCardText->setVisible(false);
 }
 void Game::AddLog(const wchar_t* msg, int param) {
@@ -2719,12 +2816,18 @@ void Game::OnResize() {
 	irr::gui::CGUITTFont* old_adFont = adFont;
 	irr::gui::CGUITTFont* old_lpcFont = lpcFont;
 	irr::gui::CGUITTFont* old_textFont = textFont;
+    auto* old_replayBodyFont = replayBodyFont;
+    auto* old_replayEffectFont = replayEffectFont;
     float replayFontScale=ModernReplay() && ReplayView(window_size).portrait?
         std::min(window_size.Width/540.f,window_size.Height/960.f):yScale;
 	numFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, (replayFontScale > 0.5 ? 16 * replayFontScale : 8));
 	adFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, (replayFontScale > 0.75 ? 12 * replayFontScale : 9));
 	lpcFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.numfont, 48 * replayFontScale);
 	textFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, (replayFontScale > 0.642 ? gameConf.textfontsize * replayFontScale : 9));
+    replayEffectFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, std::max(9,(int)(gameConf.textfontsize*replayFontScale*.8f)));
+    replayBodyFont = irr::gui::CGUITTFont::createTTFont(env, gameConf.textfont, std::max(9,(int)(gameConf.textfontsize*replayFontScale*.68f)));
+    if(old_replayEffectFont) old_replayEffectFont->drop();
+    if(old_replayBodyFont) old_replayBodyFont->drop();
 	old_numFont->drop();
 	old_adFont->drop();
 	old_lpcFont->drop();

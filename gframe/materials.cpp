@@ -12,6 +12,9 @@ inline void SetS3DVertex(irr::video::S3DVertex* v, irr::f32 x1, irr::f32 y1, irr
 }
 
 Materials::Materials() {
+    // Field spells flank the extra monster zones in compact modern replays.
+    SetS3DVertex(vReplayFieldSpell[0],1.2f,-.6f,2.3f,.6f,0,1,0,0,0,0);
+    SetS3DVertex(vReplayFieldSpell[1],6.7f,.6f,5.6f,-.6f,0,1,0,0,0,0);
 	SetS3DVertex(vCardFront, -0.35f, -0.5f, 0.35f, 0.5f, 0, 1, 0, 0, 1, 1);
 	SetS3DVertex(vCardOutline, -0.375f, -0.54f, 0.37f, 0.54f, 0, 1, 0, 0, 1, 1);
 	SetS3DVertex(vCardOutliner, 0.37f, -0.54f, -0.375f, 0.54f, 0, 1, 0, 0, 1, 1);

@@ -1976,7 +1976,8 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event) {
 					break;
 				}
 				irr::u32 pos = mainGame->scrCardText->getPos();
-				mainGame->SetStaticText(mainGame->stText, mainGame->stText->getRelativePosition().getWidth() - 25, mainGame->guiFont, mainGame->showingtext, pos);
+				if(mainGame->replayEffectPanel->isVisible()) mainGame->LayoutReplayEffectText(pos);
+                else mainGame->SetStaticText(mainGame->stText, mainGame->stText->getRelativePosition().getWidth(), mainGame->guiFont, mainGame->showingtext, pos);
 				return true;
 				break;
 			}
@@ -2076,7 +2077,15 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event) {
 void ClientField::GetHoverField(int x, int y) {
     const bool minimal=mainGame->appearance && mainGame->appearance->Minimal();
     if(minimal) {
-        DuelView view(mainGame->window_size,mainGame->ModernReplay());
+        DuelView view(mainGame->window_size,mainGame->ModernReplay(),mainGame->dInfo.duel_rule);
+        auto fieldPoint=view.BoardPoint((float)x,(float)y);
+        for(int player=0;player<2;++player) {
+            auto* vertices=mainGame->SpellZone(player,5,mainGame->dInfo.duel_rule>=4?1:0);
+            if(fieldPoint.X>=std::min(vertices[0].Pos.X,vertices[3].Pos.X) && fieldPoint.X<=std::max(vertices[0].Pos.X,vertices[3].Pos.X) &&
+                fieldPoint.Y>=std::min(vertices[0].Pos.Y,vertices[3].Pos.Y) && fieldPoint.Y<=std::max(vertices[0].Pos.Y,vertices[3].Pos.Y)) {
+                hovered_controler=player;hovered_location=LOCATION_SZONE;hovered_sequence=5;return;
+            }
+        }
         if(mainGame->ModernReplay()) {
             ReplayView layout(mainGame->window_size);
             for(int pile=0;pile<2;++pile) {
@@ -2181,13 +2190,13 @@ void ClientField::GetHoverField(int x, int y) {
 		double vlen = sqrt(1.0 + screeny * screeny);
 		double boardx = 4.2 + 7.8 * screenx / vlen / cos(angle);
 		double boardy = 8.0 - 7.8 * tan(angle);
-        if(minimal) {auto p=DuelView(mainGame->window_size,mainGame->ModernReplay()).BoardPoint((float)x,(float)y);boardx=p.X;boardy=p.Y;}
+        if(minimal) {auto p=DuelView(mainGame->window_size,mainGame->ModernReplay(),mainGame->dInfo.duel_rule).BoardPoint((float)x,(float)y);boardx=p.X;boardy=p.Y;}
 		hovered_location = 0;
 		if(boardx >= matManager.vFieldExtra[0][0].Pos.X && boardx <= matManager.vFieldExtra[0][1].Pos.X) {
 			if(boardy >= matManager.vFieldExtra[0][0].Pos.Y && boardy <= matManager.vFieldExtra[0][2].Pos.Y) {
 				hovered_controler = 0;
 				hovered_location = LOCATION_EXTRA;
-			} else if(boardy >= matManager.vFieldSzone[0][5][rule][0].Pos.Y && boardy <= matManager.vFieldSzone[0][5][rule][2].Pos.Y) {//field
+			} else if(!minimal && boardy >= matManager.vFieldSzone[0][5][rule][0].Pos.Y && boardy <= matManager.vFieldSzone[0][5][rule][2].Pos.Y) {//field
 				hovered_controler = 0;
 				hovered_location = LOCATION_SZONE;
 				hovered_sequence = 5;
@@ -2243,7 +2252,7 @@ void ClientField::GetHoverField(int x, int y) {
 			} else if(rule == 1 && boardy >= matManager.vFieldRemove[0][rule][0].Pos.Y && boardy <= matManager.vFieldRemove[0][rule][2].Pos.Y) {
 				hovered_controler = 0;
 				hovered_location = LOCATION_REMOVED;
-			} else if(boardy >= matManager.vFieldSzone[1][5][rule][2].Pos.Y && boardy <= matManager.vFieldSzone[1][5][rule][0].Pos.Y) {
+			} else if(!minimal && boardy >= matManager.vFieldSzone[1][5][rule][2].Pos.Y && boardy <= matManager.vFieldSzone[1][5][rule][0].Pos.Y) {
 				hovered_controler = 1;
 				hovered_location = LOCATION_SZONE;
 				hovered_sequence = 5;
